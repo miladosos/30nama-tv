@@ -72,7 +72,6 @@ http.createServer(function (req, res) {
   var f = path.normalize(path.join(ROOT, p));
   if (f.indexOf(ROOT) !== 0) { res.writeHead(403); return res.end(); }
   fs.readFile(f, function (err, data) {
-    if (err && /[\\\/]js[\\\/]tmdb-token\.js$/.test(f)) { res.writeHead(200, { 'Content-Type': MIME['.js'] }); return res.end('/* no tmdb-token.js: TMDB disabled */'); }
     if (err) { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     res.end(data);

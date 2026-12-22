@@ -1,4 +1,5 @@
-/* Details screen (tvOS product page): title block, buttons, resume caption, plot; below the fold season tabs + episode shelf, cast, TMDB rows, information grid. */
+/* Details screen (tvOS product page): title block, buttons, resume caption, plot. A series has its episodes beside that block (list,
+   or number grid for a long season). Below the fold: cast, information grid. */
 (function () {
   var S = N.screens = N.screens || {}, el = N.el, ui = N.ui, sc = N.sc;
   var errorView = sc.errorView;
@@ -36,9 +37,12 @@
     return d > -864e5 && d < 7 * 864e5;
   }
 
+  // a season with more than GRID_MIN episodes is shown as number grids of GRID_N, GRID_COLS wide; otherwise a list of ROW px rows
+  var GRID_MIN = 30, GRID_N = 50, GRID_COLS = 10, ROW = 141, LIST_H = 828;
+
   /* ================= Details ================= */
   S.details = function (root, params) {
-    var dead = false, lastFocus = null, swT = null, curS = null;
+    var dead = false, lastFocus = null, swT = null;
     root.classList.add('det');
     N.stage.details(true); N.stage.dim(0);
     var sk = el('div', 'skel-wrap'), skb = el('div', 'sk-bb'); skb.style.top = '520px';
@@ -66,8 +70,8 @@
       });
       var shownAt = Date.now(), resume = null, startIdx = 0, isNext = false; // set by pickStart
       var po = post.options || {}, isSeries = !!po.is_series, info = post.info || {}, air = post.air || {}, nextD = nextDay(air.next_episode_date);
-      var tmOn = N.tmdb.enabled(), dpage = el('div', 'd-page'), col = el('div', 'det-col'), dsecs = el('div', 'd-secs');
-      if (tmOn) root.classList.add('tm');
+      var ser = isSeries && items.length > 0, baseDim = ser ? 0.7 : 0, dpage = el('div', 'd-page'), col = el('div', 'det-col'), dsecs = el('div', 'd-secs');
+      if (ser) { root.classList.add('ser'); N.stage.dim(baseDim); }
       // where Play starts. The position this TV saved in the last 10 minutes wins over the server's (which lags); a finished
       // episode moves on to the next one, a finished film or last episode starts over.
       function pickStart() {
@@ -96,9 +100,12 @@
 
       /* ---------- above the fold ---------- */
       var titleEl = el('div', 'd-title t1'); col.appendChild(titleEl);
-      if (tmOn) titleEl.appendChild(ui.txt(el('span', 'tt t1'), N.title(post))); else ui.txt(titleEl, N.title(post));
-      var alt = N.titleAlt(post), altEl = null; if (alt) { altEl = ui.txt(el('div', 'd-alt'), alt); col.appendChild(altEl); }
+      ui.txt(titleEl, N.title(post));
+      var alt = N.titleAlt(post); if (alt) col.appendChild(ui.txt(el('div', 'd-alt'), alt));
       var dmeta = el('div', 'd-meta'); dmeta.appendChild(ui.meta(post, { genres: 3 })); col.appendChild(dmeta);
+      if (ser && post.genre && post.genre.length) { // narrow column: genres get their own line, without the dot before them
+        var gE = dmeta.firstChild.lastChild, gD = gE.previousSibling; gE.style.flexBasis = '100%'; if (gD) gD.parentNode.removeChild(gD);
+      }
       function badge(cls, text) { dmeta.appendChild(ui.txt(el('span', 'badge ' + cls), text)); }
       var m3 = (items[0] && items[0].file && items[0].file.m3u8) || [], maxH = 0, ch6 = false;
       for (var q = 0; q < m3.length; q++) { var mh = /(\d{3,4})p/i.exec(m3[q].label || ''); if (mh) maxH = Math.max(maxH, +mh[1]); if (/4k|2160/i.test(m3[q].label || '')) maxH = Math.max(maxH, 2160); if (m3[q]['6ch']) ch6 = true; }
@@ -141,20 +148,24 @@
         resE.innerHTML = ''; ui.dots(resE, rparts); resE.style.display = rparts.length ? '' : 'none';
       }
       paintStart();
-      var plotEl = ui.txt(el('div', 'd-plot'), N.plot(post)); col.appendChild(plotEl);
+      col.appendChild(ui.txt(el('div', 'd-plot'), N.plot(post)));
+      if (ser && post.cast && post.cast.length) { // names only; the portraits are one Down away
+        col.appendChild(el('div', 'd-cast-h', N.t('cast')));
+        col.appendChild(ui.txt(el('div', 'd-cast'), post.cast.slice(0, 4).map(function (c) { return c.name; }).join(', ')));
+      }
       dpage.appendChild(col); dpage.appendChild(dsecs); root.appendChild(dpage);
 
       /* ---------- below the fold: entries {key, el, cs, mem, tr, w, s} ---------- */
-      var xRows = [], xOn = false, rvOpen = null;
+      var xRows = [], xOn = false, lastTop = playB; // lastTop: the control Up from the first section returns to
       function setTy(ty) { dpage._ty = ty; dpage.style.transform = ty ? 'translateY(' + ty + 'px)' : ''; }
       function maxTy() { return Math.min(0, -(dsecs.offsetTop + dsecs.offsetHeight + 60 - 1080)); }
       function setX(on) {
-        if (on === xOn) return; xOn = on; root.classList.toggle('xs', on); N.stage.dim(on ? 0.8 : 0);
+        if (on === xOn) return; xOn = on; root.classList.toggle('xs', on); N.stage.dim(on ? 0.8 : baseDim);
         if (on) { infoMode(false, true); return; }
         setTy(0);
         for (var k = 0; k < xRows.length; k++) {
           var r = xRows[k]; r.el.classList.remove('cur');
-          if (!r.tr || r.key === 'eps') continue;
+          if (!r.tr) continue;
           r.tr.style.transition = 'none'; r.tr._s = null; ui.slideTo(r.tr, 0); r.mem = 0; void r.tr.offsetWidth; r.tr.style.transition = '';
         }
       }
@@ -163,8 +174,8 @@
         var top = ui.topIn(r.el, dpage); setTy(Math.max(maxTy(), -(top - 150)));
         for (var k = 0; k < xRows.length; k++) xRows[k].el.classList.toggle('cur', xRows[k].el === r.el);
       }
-      // info mode (no cast/TMDB rows): the grid rises over the cover, so dim it like the xs state
-      function infoMode(on, keep) { root.classList.toggle('info', on); if (!keep) { setTy(on ? maxTy() : 0); N.stage.dim(on ? 0.8 : 0); } }
+      // info mode (no cast row): the grid rises over the cover, so dim it like the xs state
+      function infoMode(on, keep) { root.classList.toggle('info', on); if (!keep) { setTy(on ? maxTy() : 0); N.stage.dim(on ? 0.8 : baseDim); } }
       var infoEl = el('div', 'sec d-info');
       function addRow(r) { if (r.el.parentNode !== dsecs) { if (infoEl.parentNode === dsecs) dsecs.insertBefore(r.el, infoEl); else dsecs.appendChild(r.el); } xRows.push(r); return r; }
       function mkRow(key, cls, title, w, s) {
@@ -180,67 +191,128 @@
         var s0 = r.tr._s; ui.layoutTrack(r.tr, r.cs, r.ws, 40); r.tr._s = s0;
       }
 
-      /* series: season tabs + episode shelf (crossfades on season change) */
-      var map = {}, seasons = [], epMem = {}, tabsE = null, epsE = null, track = null, wrap = null;
-      if (isSeries && items.length) {
+      /* series: season tabs + episodes in the second column. A group is one tab: a season, or 50 episodes of a long one */
+      var groups = [], curG = -1, epMem = [], tabs = [], eps = [], secE = null, tabTr = null, track = null, wrap = null, nowE = null;
+      function epNo(i) { return (items[i].info && items[i].info.episode) || i + 1; }
+      function groupOf(i) { for (var g = 0; g < groups.length; g++) if (groups[g].ix.indexOf(i) >= 0) return g; return 0; }
+      if (ser) {
+        var map = {}, seasons = [];
         items.forEach(function (it, i) { var s = (it.info && it.info.season) || 1; if (!map[s]) { map[s] = []; seasons.push(s); } map[s].push(i); });
-        var sec = el('div', 'sec sec-eps'), tabs = el('div', 'tabs');
-        wrap = el('div', 'eps-w'); track = el('div', 'dtr'); wrap.appendChild(track);
-        sec.appendChild(tabs); sec.appendChild(wrap);
-        tabsE = { key: 'tabs', el: sec, cs: [], mem: 0, tr: null };
-        epsE = { key: 'eps', el: sec, cs: [], mem: 0, tr: track, w: 404, s: 1.1 };
-        seasons.forEach(function (s, si) {
-          var t = ui.pill(N.t('season') + ' ' + s, function () { flush(); var e = epsE.cs[Math.min(epsE.mem, epsE.cs.length - 1)]; if (e) N.nav.focus(e, true); }, false); t._s = s;
-          t.onfocus2 = function () { showSeason(s); tabsE.mem = si; focusSection(tabsE); };
-          tabs.appendChild(t); tabsE.cs.push(t);
+        seasons.forEach(function (s) {
+          var all = map[s], grid = all.length > GRID_MIN, n = grid ? GRID_N : all.length;
+          for (var i = 0; i < all.length; i += n) {
+            var ix = all.slice(i, i + n), rg = grid ? N.tf('rangeN', { a: epNo(ix[0]), b: epNo(ix[ix.length - 1]) }) : '';
+            groups.push({ ix: ix, grid: grid, all: all, label: !grid ? N.t('season') + ' ' + s : seasons.length > 1 ? N.tf('seasonRange', { s: s, r: rg }) : rg });
+          }
         });
-        addRow(tabsE); addRow(epsE);
+        secE = el('div', 'sec-eps'); var tabW = el('div', 'tabs-w'); tabTr = el('div', 'tabs'); tabW.appendChild(tabTr);
+        wrap = el('div', 'eps-w'); track = el('div', 'eps'); wrap.appendChild(track); nowE = el('div', 'ep-now');
+        secE.appendChild(tabW); secE.appendChild(wrap); secE.appendChild(nowE); dpage.appendChild(secE);
+        groups.forEach(function (G, g) {
+          var t = ui.pill(G.label, function () { flush(); N.nav.focus(curEp(), true); }, false);
+          t.onfocus2 = function () { setX(false); lastTop = t; showGroup(g); };
+          tabTr.appendChild(t); tabs.push(t);
+        });
+        secE.onnav = epNav;
       }
-      function loadNear(tiles, i) { for (var k = Math.max(0, i - 6); k < Math.min(tiles.length, i + 9); k++) ui.load(tiles[k]); }
-      // the only place that sets epsE.cs / epsE.mem
-      function buildSeason(s) {
-        track.innerHTML = ''; var tiles = [], at = -1, seen = N.hist.get(post.id).w || {};
-        map[s].forEach(function (idx) {
-          var it = items[idx], isRes = resume && it.info && String(it.info.file_id) === String(resume.file_id);
-          var t = ui.epCard(it, idx, post, { progress: isRes ? ri.frac : 0, watched: !isRes && !!seen[N.hist.epKey(it)] }), ti = tiles.length;
-          t.onclick = function () { play(idx, true); };
-          t._lp = function () { epMenu(idx, ti); };
-          t.onfocus2 = function () { epMem[curS] = ti; epsE.mem = ti; ui.slideTo(track, ui.keepX(track, t, 404, 1.1)); loadNear(tiles, ti); focusSection(epsE); };
-          if (idx === startIdx) at = ti;
-          t._idx = idx; track.appendChild(t); tiles.push(t);
+      function curEp() { return eps[Math.min(epMem[curG] || 0, eps.length - 1)]; }
+      function isSeen(i) { return !!(N.hist.get(post.id).w || {})[N.hist.epKey(items[i])]; }
+      function isRes(i) { return !!(resume && items[i].info && String(items[i].info.file_id) === String(resume.file_id)); }
+      function progBar(cls) { var b = el('div', cls), i = el('i'); i.style.transform = 'scaleX(' + Math.min(1, ri.frac) + ')'; b.appendChild(i); return b; }
+      // [name's 'Episode N'?] · length, or the minutes left of the one in progress
+      function epSub(i, name) {
+        var d = ui.epMin(items[i]);
+        return [name ? N.tf('epN', { n: epNo(i) }) : '', isRes(i) && ri.left ? N.tf('minLeftN', { n: ri.left }) : d ? N.fmt.dur(d) : ''];
+      }
+      function epRow(i) {
+        var c = el('button', 'epr f fl'), tx = el('div', 'tx'), name = ui.epName(items[i]);
+        c.appendChild(el('div', 'no tab', String(epNo(i))));
+        tx.appendChild(ui.txt(el('div', 't'), name || N.tf('epN', { n: epNo(i) })));
+        tx.appendChild(ui.dots(el('div', 's'), epSub(i, name))); c.appendChild(tx);
+        if (isRes(i)) { if (ri.frac > 0) c.appendChild(progBar('pb')); }
+        else if (isSeen(i)) { var w = el('div', 'wd'); w.appendChild(ui.icon('check')); c.appendChild(w); }
+        return c;
+      }
+      function epCell(i) {
+        var c = el('button', 'epc f fl'); c.appendChild(el('span', 'tab', String(epNo(i))));
+        if (isRes(i)) { if (ri.frac > 0) c.appendChild(progBar('pb')); }
+        else if (isSeen(i)) { c.classList.add('seen'); var w = el('div', 'wd'); w.appendChild(ui.icon('check')); c.appendChild(w); }
+        return c;
+      }
+      // number grid: the caption under it names the focused episode
+      function paintNow(i) {
+        var G = groups[curG], name = ui.epName(items[i]), tx = el('div', 'tx'), n = 0;
+        G.all.forEach(function (x) { if (isSeen(x)) n++; });
+        nowE.innerHTML = '';
+        tx.appendChild(ui.txt(el('div', 't'), name || N.tf('epN', { n: epNo(i) })));
+        tx.appendChild(ui.dots(el('div', 's'), epSub(i, name))); nowE.appendChild(tx);
+        if (n) nowE.appendChild(el('div', 'n', N.tf('watchedOf', { n: n, t: G.all.length })));
+      }
+      function scrollEps(y) {
+        y = Math.max(0, Math.min(y, eps.length * ROW - 18 - LIST_H)); if (track._y === y) return; track._y = y;
+        track.style.transform = 'translateY(' + -y + 'px)';
+      }
+      // the only place that sets eps
+      function buildGroup(g) {
+        var G = groups[g], at = G.ix.indexOf(startIdx); track.innerHTML = ''; eps = [];
+        secE.classList.toggle('grid', G.grid);
+        if (epMem[g] === undefined) epMem[g] = Math.max(0, at);
+        G.ix.forEach(function (idx, ti) {
+          var c = G.grid ? epCell(idx) : epRow(idx);
+          c.onclick = function () { play(idx, true); };
+          c._lp = function () { epMenu(idx, ti); };
+          c.onfocus2 = function () {
+            setX(false); lastTop = c; epMem[g] = ti;
+            if (G.grid) paintNow(idx); else scrollEps(Math.max(ti * ROW + ROW - 18 - LIST_H, Math.min(track._y, ti * ROW)));
+          };
+          track.appendChild(c); eps.push(c);
         });
-        epsE.cs = tiles; epsE.mem = epMem[s] !== undefined ? epMem[s] : (at >= 0 ? at : 0);
-        ui.layoutTrack(track, tiles, tiles.map(function () { return 404; }), 40);
-        track.style.transition = 'none'; track._s = null;
-        if (tiles[epsE.mem]) ui.slideTo(track, ui.keepX(track, tiles[epsE.mem], 404, 1.1));
+        track.style.transition = 'none'; track._y = null;
+        if (G.grid) { track.style.transform = ''; paintNow(G.ix[epMem[g]]); } else scrollEps((epMem[g] - 2) * ROW); // two earlier rows stay in view
         void track.offsetWidth; track.style.transition = '';
-        loadNear(tiles, epsE.mem);
       }
       // hold OK on an episode: watched marks
       function epMenu(idx, ti) {
-        var on = !!(N.hist.get(post.id).w || {})[N.hist.epKey(items[idx])], inf = items[idx].info || {}, list = [];
+        var on = isSeen(idx), inf = items[idx].info || {}, list = [];
         function set(its, v) {
           N.hist.setWatched(post.id, its, v); if (v && idx === items.length - 1) N.hist.caughtUp(post.id);
-          pickStart(); paintStart(); epMem[curS] = ti; buildSeason(curS); N.nav.focus(epsE.cs[ti], true);
+          pickStart(); paintStart(); epMem[curG] = ti; buildGroup(curG); N.nav.focus(eps[ti], true);
         }
         list.push({ label: N.t(on ? 'markUnwatched' : 'markWatched'), icon: on ? 'x' : 'check', fn: function () { set([items[idx]], !on); } });
         if (idx > 0) list.push({ label: N.t('markUpTo'), icon: 'check', fn: function () { set(items.slice(0, idx + 1), true); } });
         N.menu({ title: N.fmt.ep(inf.season || 1, inf.episode || idx + 1), items: list });
       }
-      function showSeason(s, now) {
-        if (s === curS) return; curS = s;
-        for (var k = 0; k < tabsE.cs.length; k++) tabsE.cs[k].classList.toggle('cur', tabsE.cs[k]._s === s);
-        clearTimeout(swT);
-        if (now) { swT = null; buildSeason(s); wrap.classList.remove('sw'); return; }
-        wrap.classList.add('sw'); swT = setTimeout(function () { swT = null; buildSeason(s); wrap.classList.remove('sw'); }, 160);
+      function slideTabs(g) { ui.slideTo(tabTr, ui.keepX(tabTr, tabs[g], tabs[g].offsetWidth, 1.05)); }
+      function showGroup(g, now) {
+        if (tabTr._total) slideTabs(g);
+        if (g === curG && !now) return; curG = g;
+        for (var k = 0; k < tabs.length; k++) tabs[k].classList.toggle('cur', k === g);
+        clearTimeout(swT); swT = null;
+        if (now) { buildGroup(g); wrap.classList.remove('sw'); return; }
+        wrap.classList.add('sw'); swT = setTimeout(flush, 160);
       }
-      function flush() { if (swT) { clearTimeout(swT); swT = null; buildSeason(curS); wrap.classList.remove('sw'); } }
-      if (tabsE) {
-        var s0 = (items[startIdx].info && items[startIdx].info.season) || seasons[0];
-        tabsE.mem = Math.max(0, seasons.indexOf(s0)); showSeason(s0, true);
+      function flush() { if (swT) { clearTimeout(swT); swT = null; buildGroup(curG); wrap.classList.remove('sw'); } }
+      if (ser) {
+        showGroup(groupOf(startIdx), true);
+        ui.layoutTrack(tabTr, tabs, tabs.map(function (t) { return t.offsetWidth; }), 12, 20, 1010); slideTabs(curG); // .tabs-w: 20 px of room each side
+      }
+      function epNav(dir, cur) {
+        var h = (dir === 'left' || dir === 'right') ? ui.step(dir) : 0, i = tabs.indexOf(cur), cols, last;
+        if (i >= 0) {
+          if (h) return i + h < 0 ? playB : tabs[i + h] || true;
+          if (dir === 'down') { flush(); return curEp(); }
+          return true;
+        }
+        i = eps.indexOf(cur); if (i < 0) return false;
+        cols = groups[curG].grid ? GRID_COLS : 1; last = eps.length - 1;
+        if (h) { if (i % cols + h < 0) return playB; return (i % cols + h < cols && eps[i + h]) || true; }
+        if (dir === 'up') return eps[i - cols] || tabs[curG];
+        if (eps[i + cols]) return eps[i + cols];
+        if (Math.floor(i / cols) < Math.floor(last / cols)) return eps[last]; // shorter last line
+        return xRows[0] ? xRows[0].cs[xRows[0].mem] : true;
       }
 
-      /* cast (API; TMDB cast replaces it in place) */
+      /* cast */
       function castRow(list) {
         var r = mkRow('cast', 'sec-cast', N.t('cast'), 180, 1.12);
         list.forEach(function (p) { var c = faceCard(p.n, p.c, p.p); c.onclick = function () { N.go('search', { q: p.n }); }; rowCard(r, c); ui.load(c); });
@@ -286,12 +358,12 @@
         if (dir === 'left' || dir === 'right') { var ni = i + ui.step(dir); if (ni < 0) { N.rail.enter(); return true; } if (!xRows[r].cs[ni]) ui.bump(cur, dir); return xRows[r].cs[ni] || true; }
         if (dir === 'down') {
           var nx = xRows[r + 1];
-          if (nx) { if (nx.key === 'eps') flush(); return nx.cs[Math.min(nx.mem, nx.cs.length - 1)] || true; }
+          if (nx) { return nx.cs[Math.min(nx.mem, nx.cs.length - 1)] || true; }
           setTy(maxTy()); return true;
         }
         if (dir === 'up') {
-          if (r === 0) { setX(false); return playB; }
-          var pv = xRows[r - 1]; if (pv.key === 'eps') flush();
+          if (r === 0) { setX(false); return lastTop.offsetWidth > 0 ? lastTop : playB; }
+          var pv = xRows[r - 1];
           return pv.cs[Math.min(pv.mem, pv.cs.length - 1)] || true;
         }
         return true;
@@ -299,7 +371,7 @@
       dsecs.onnav = xNav;
       btns.onnav = function (dir, cur) {
         if (dir === 'down') {
-          var r0 = xRows[0]; if (r0) { if (r0.key === 'eps') flush(); return r0.cs[Math.min(r0.mem, r0.cs.length - 1)] || true; }
+          var r0 = xRows[0]; if (r0) { return r0.cs[Math.min(r0.mem, r0.cs.length - 1)] || true; }
           if (infoEl.parentNode) infoMode(true);
           return true;
         }
@@ -308,111 +380,23 @@
         var bs = btns.children, bx = -1; for (var k = 0; k < bs.length; k++) if (bs[k] === cur || bs[k].contains(cur)) bx = k;
         if (bx < 0) return false;
         var ni = bx + ui.step(dir);
-        if (ni >= bs.length) return true;
+        if (ni >= bs.length) { if (ser) { flush(); return curEp(); } return true; }
         if (ni < 0) { N.rail.enter(); return true; }
         return bs[ni];
       };
-      function heroFocus() { setX(false); }
+      function heroFocus(b) { setX(false); lastTop = b; }
       playB.onfocus2 = heroFocus; if (rsB) rsB.onfocus2 = heroFocus; if (wlB) wlB.onfocus2 = heroFocus;
       current.back = function () {
-        if (rvOpen) { closeReview(); return true; }
         if (xOn) { setX(false); N.nav.focus(playB, true); return true; }
         if (root.classList.contains('info')) { infoMode(false); return true; }
         return false;
       };
-      current.closeRv = function () { if (rvOpen) { N.nav.popScope(); rvOpen = null; } };
-
-      /* ---------- TMDB extras (progressive; absent without a token) ---------- */
-      function revCard(rv) {
-        var c = el('div', 'card f k-rev'), h = el('div', 'rvh');
-        h.appendChild(ui.txt(el('span', 'rva'), rv.a || '-'));
-        if (rv.r) h.appendChild(el('span', 'rvr tab', '★ ' + rv.r));
-        var rt = ui.txt(el('div', 'rvt'), rv.t.replace(/\s+/g, ' '));
-        c.appendChild(h); c.appendChild(rt);
-        c.onclick = function () { openReview(rv); };
-        return c;
-      }
-      function openReview(rv) {
-        if (rvOpen) return;
-        var m = el('div', 'rv-sheet'), box = el('div', 'rv-box'), hd = el('div', 'rv-h'), bodyW = el('div', 'rv-body'), txt = ui.txt(el('div', 'rv-text'), rv.t), off = 0;
-        hd.appendChild(ui.txt(el('span', 'rva'), rv.a || '-')); if (rv.r) hd.appendChild(el('span', 'rvr tab', '★ ' + rv.r)); if (rv.d) hd.appendChild(el('span', 'rvd tab', rv.d));
-        bodyW.appendChild(txt); box.appendChild(hd); box.appendChild(bodyW);
-        var cb = ui.btn(N.t('close'), function () { closeReview(); }, 'primary');
-        cb.onnav = function (dir) {
-          if (dir === 'up' || dir === 'down') {
-            var mx = Math.max(0, txt.offsetHeight - bodyW.offsetHeight); off = Math.max(0, Math.min(mx, off + (dir === 'down' ? 200 : -200)));
-            txt.style.transform = 'translateY(' + (-off) + 'px)'; return true;
-          }
-          return true;
-        };
-        var ft = el('div', 'rv-f'); ft.appendChild(cb); box.appendChild(ft);
-        m.appendChild(box); root.appendChild(m); rvOpen = { el: m, prev: N.nav.cur };
-        N.nav.pushScope(m); void m.offsetWidth; m.classList.add('show'); N.nav.focus(cb, true);
-      }
-      function closeReview() {
-        if (!rvOpen) return; var o = rvOpen; rvOpen = null; N.nav.popScope(); o.el.classList.remove('show');
-        setTimeout(function () { if (o.el.parentNode) o.el.parentNode.removeChild(o.el); }, 260);
-        if (o.prev && o.prev.offsetWidth > 0) N.nav.focus(o.prev, true);
-      }
-      function paintTmdb(d) {
-        if (d.logo) {
-          var li = el('img', 'logo'); li.alt = ''; li.decoding = 'async';
-          li.onload = function () { if (dead) return; titleEl.appendChild(li); void li.offsetWidth; li.classList.add('in'); titleEl.classList.add('has-logo'); };
-          li.src = N.tmdb.img(d.logo, 'w500');
-        }
-        if (d.votes >= 5 && d.rating) { var tc = ui.txt(el('span', 'tmdb tab fadein'), 'TMDB ' + (+d.rating).toFixed(1)); tc.dir = 'ltr'; dmeta.appendChild(tc); }
-        // fa: TMDB's Persian title as the secondary line when the API has no Persian local title; Persian overview over an English plot
-        if (post._faTitle && !N.titleFa(post) && !altEl) { altEl = ui.txt(el('div', 'd-alt'), post._faTitle); col.insertBefore(altEl, dmeta); }
-        if (post._faPlot && N.plot(post) === N.unent(post._faPlot)) ui.txt(plotEl, N.plot(post));
-        if (d.bd) {
-          var tb = N.tmdb.img(d.bd, 'w1280'), cv = ui.coverUrl(post);
-          if (!cv) { post._bd = tb; N.stage.show(post, { immediate: true }); }
-          else {
-            var ci = new Image();
-            ci.onload = function () { if (dead) return; if (ci.naturalWidth && ci.naturalWidth < 1280) { post._bd = tb; post._bdPref = true; N.stage.show(post, { immediate: true }); } };
-            ci.src = cv;
-          }
-        }
-        if (d.cast.length) {
-          var nc = castRow(d.cast.map(function (p) { return { n: p.n, c: p.c, p: p.p ? N.tmdb.img(p.p, 'w185') : '' }; })), oi = -1;
-          for (var k = 0; k < xRows.length; k++) if (xRows[k].key === 'cast') oi = k;
-          if (oi >= 0) {
-            var old = xRows[oi], had = N.nav.cur && old.el.contains(N.nav.cur), idx = had ? old.cs.indexOf(N.nav.cur) : 0;
-            dsecs.replaceChild(nc.el, old.el); xRows.splice(oi, 1, nc);
-            if (had) N.nav.focus(nc.cs[Math.min(Math.max(0, idx), nc.cs.length - 1)], true);
-          } else addRow(nc);
-        }
-        if (d.crew.length) { var rr = addRow(mkRow('crew', 'sec-cast', N.t('crew'), 180, 1.12)); d.crew.forEach(function (p) { var c = faceCard(p.n, N.t(p.j), p.p ? N.tmdb.img(p.p, 'w185') : ''); rowCard(rr, c); ui.load(c); }); }
-        if (d.reviews.length) { var rv = addRow(mkRow('rev', 'sec-rev', N.t('reviews'), 520, 1.05)); d.reviews.forEach(function (x) { rowCard(rv, revCard(x)); }); }
-        if (d.recs.length) {
-          var recRow = null, got = {}, n = 0, queued = [];
-          var addRec = function (p) {
-            var c = ui.card(p, 'poster'); c.onclick = function () { N.go('details', { id: p.id }); }; rowCard(recRow, c); ui.load(c);
-          };
-          d.recs.slice(0, 20).forEach(function (it) {
-            N.tmdb.resolve(it, function () { return !dead && n < 12; }).then(function (p) {
-              if (dead || !p || p.id === post.id || got[p.id] || n >= 12) return;
-              got[p.id] = 1; n++;
-              if (!recRow) {
-                queued.push(p); if (queued.length < 3) return;
-                recRow = addRow(mkRow('rec', 'sec-rec', N.t('moreLikeThis'), 250, 1.1)); queued.forEach(addRec); return;
-              }
-              addRec(p);
-            });
-          });
-        }
-      }
-      if (tmOn) N.tmdb.details(post).then(function (d) { if (!dead && d) paintTmdb(d); }).catch(function () {});
       // back from the player: show the new position; focus returns to the button it left, or to the episode that was playing
       current.onPlayerClosed = function () {
-        var onEp = !!epsE && epsE.cs.indexOf(lastFocus) >= 0, pi = N.player.index, inf = (items[pi] && items[pi].info) || {}, s = inf.season || 1;
+        var onEp = eps.indexOf(lastFocus) >= 0, pi = N.player.index;
         pickStart(); paintStart();
-        if (epsE) {
-          clearTimeout(swT); swT = null; wrap.classList.remove('sw');
-          if (map[s] && map[s].indexOf(pi) >= 0) { epMem[s] = map[s].indexOf(pi); curS = null; tabsE.mem = seasons.indexOf(s); showSeason(s, true); }
-          else buildSeason(curS);
-        }
-        var t = onEp ? epsE.cs[epsE.mem] : lastFocus;
+        if (ser) { var g = groupOf(pi); epMem[g] = Math.max(0, groups[g].ix.indexOf(pi)); showGroup(g, true); }
+        var t = onEp ? curEp() : lastFocus;
         N.nav.focus(t && t.offsetWidth > 0 ? t : playB, true);
       };
       N.nav.focus(playB, true);
@@ -421,7 +405,7 @@
         if (items.length) play(startIdx, true); else noStream();
       }
     }
-    var current = { destroy: function () { dead = true; clearTimeout(swT); if (current.closeRv) current.closeRv(); } };
+    var current = { destroy: function () { dead = true; clearTimeout(swT); } };
     load();
     return current;
   };

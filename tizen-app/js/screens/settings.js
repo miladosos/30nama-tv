@@ -109,11 +109,6 @@
       group(N.t('about'));
       info(N.t('version'), N.config.appVersion);
       info(N.t('apiHost'), (N.api.host || '').replace(/^https?:\/\//, '').replace(/\/api.*$/, ''));
-      info(N.t('tmdb'), N.tmdb.mock() ? N.t('tmdbMock') : (N.tmdb.token() ? N.t('tmdbOn') : N.t('tmdbOff')));
-      if (N.tmdb.enabled()) {
-        action(N.t('clearCache'), function () { N.tmdb.clearCache(); N.toast(N.t('cleared')); });
-        slist.appendChild(el('div', 'note', N.t('tmdbCredit')));
-      }
     }
     // the list column slides in from the inline-end (enter) or the inline-start (back)
     function slide(cls) {

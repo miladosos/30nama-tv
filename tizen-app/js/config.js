@@ -20,8 +20,6 @@ N.config = {
   apiVersion: '1.2.0',
   // App version (Settings). Set from the git tag by the release workflow via tools/set-version.js, with config.xml and package.json.
   appVersion: '1.1.0',
-  // TMDB v4 "API Read Access Token" (Bearer). Keep empty here; js/tmdb-token.js or localStorage 'tmdbToken' overrides. Empty = TMDB features off.
-  tmdbToken: '',
   qrBase: 'https://30nama.com/auth/',
   qrPollMs: 5000,
   qrTimeoutMs: 60000,

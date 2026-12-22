@@ -15,7 +15,7 @@ Plain HTML/CSS/JS web app (no build step). Base resolution 1920x1080.
 - `js/stage.js`: persistent backdrop (two layers, decode-then-crossfade, Ken Burns, poster-bleed fallback).
 - `js/ui.js`: icons, card factory (poster/land/top/grid/tile), meta line, start-anchored tracks, vertical scroll helper, episode tiles.
 - `js/player.js`: AVPlay backend (when `window.webapis.avplay` exists) or `<video>` + hls.js; WebVTT overlay (en/fa/off, size from settings), resume, scrubber with seek bubble, skip intro/recap pill, Up Next card with autoplay countdown, audio/subtitle sheet (Up), episodes sheet (Down), observer heartbeat (30 s), hold-to-seek (`holdSeek`), automatic-quality fallback and retry on errors.
-- `js/screens/`: `common.js` (registry `N.screens` + shared helpers `N.sc`), then one file per screen: `login.js`, `home.js`, `details.js`, `search.js`, `archive.js`, `settings.js`. QR login, Home (billboard + rows + Top 10 + continue watching), Details (+ seasons/episodes sheet), Search (grid keyboard beside the results), Archive (genres + paged grid + sort), Settings (two panes).
+- `js/screens/`: `common.js` (registry `N.screens` + shared helpers `N.sc`), then one file per screen: `login.js`, `home.js`, `details.js`, `search.js`, `archive.js`, `settings.js`. QR login, Home (billboard + rows + Top 10 + continue watching), Details (series: summary beside the episode list, or a number grid for seasons of more than 30 episodes), Search (grid keyboard beside the results), Archive (genres + paged grid + sort), Settings (two panes).
 - `js/app.js`: boot, router with page transitions, icon rail (expands on focus), exit/sign-out confirm sheets, splash, Back handling (content -> rail -> exit confirm).
 - `js/lib/`: `qrcode.js` (qrcode-generator 1.4.4), `hls.min.js` (hls.js 1.5.17), both bundled locally.
 - `tools/devserver.js`: static server plus `/proxy?url=` (adds CORS, rewrites m3u8 URIs). The app routes all requests through it only when `location.hostname` is localhost.
@@ -30,10 +30,3 @@ Open `tizen-app/` as a project in Tizen Studio (TV extension), sign with your Sa
 
 ## Known unknowns
 See "Live verification" in `analysis/FINDINGS.md`. Logged-in payload shapes (stream, user, continue_watching, subtitle values) are handled defensively but untested live.
-
-## TMDB enrichment (optional)
-`js/tmdb.js` adds TMDB data on top of 30nama. It is fully off when no token is configured (Home/Details behave as before).
-- Token: `N.config.tmdbToken` (kept empty in `js/config.js`), set in `js/tmdb-token.js` (loaded after config.js), or `localStorage.tmdbToken` (override). A v4 "API Read Access Token" (Bearer). TMDB supports CORS, the dev proxy is not used; `config.xml` allows `*`.
-- Mock mode: `localStorage.tmdbMock = '1'` serves `tools/fixtures/*.json` (regenerate with `node tools/make-fixtures.js <token>`). 30nama itself is still called live.
-- 30nama -> TMDB: IMDb id from `score.imdb.link` -> `/find`, else `/search/movie|tv` (with year, then without), best normalized-title match. TMDB -> 30nama: `search` action, title similarity + year (+-1) + movie/series kind, streamable preferred, coming-soon skipped. Resolutions run through a 4-wide pool with start spacing and back-off (30nama is behind Cloudflare rate limiting). Caches: memory LRU + localStorage `n30.tc.*` (details 7 d, trending lists 6 h, 30nama resolutions 7 d, misses 1 d); Settings > About has "Clear metadata cache".
-- UI: Home rows Trending this week / New & returning series / Popular movies now (rows with <5 resolvable items are omitted; hero billboard uses trending with backdrops + title logos when >=3 resolve). Details: logo, tagline, TMDB rating, next-episode badge, Cast, Crew, Reviews (OK opens a sheet), More like this (only titles found on 30nama).

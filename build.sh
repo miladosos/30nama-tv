@@ -8,10 +8,6 @@ TH="${TIZEN_HOME:-/c/tizen-studio}"
 tizen() { "$TH/tools/ide/bin/tizen.bat" "$@" </dev/null; }
 rm -rf "$ROOT/build/web" "$ROOT/build/out"; mkdir -p "$ROOT/build" "$ROOT/dist"
 cp -r "$ROOT/tizen-app" "$ROOT/build/web"; rm -rf "$ROOT/build/web/tools"
-if [[ ! -f "$ROOT/tizen-app/js/tmdb-token.js" ]]; then
-  echo "Note: tizen-app/js/tmdb-token.js not found -> TMDB features disabled (see tmdb-token.example.js)"
-  echo "/* TMDB disabled */" > "$ROOT/build/web/js/tmdb-token.js"
-fi
 tizen build-web -out "$(cygpath -w "$ROOT/build/out")" -- "$(cygpath -w "$ROOT/build/web")"
 tizen package -t wgt -s "$PROFILE" -o "$(cygpath -w "$ROOT/dist")" -- "$(cygpath -w "$ROOT/build/out")"
 WGT=$(ls -t "$ROOT"/dist/*.wgt | head -1); echo "Built $WGT"

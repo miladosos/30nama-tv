@@ -146,7 +146,6 @@ html[dir=rtl] .card .prog i{transform-origin:right}
 .center-msg .btn{margin-top:40px}
 .msg{font-size:var(--t-body);color:var(--label-2)}
 @keyframes pulse2{from{opacity:.35}to{opacity:1}}
-.fadein{animation:fi 240ms var(--e-move) backwards}
 @keyframes fi{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .noanim .rows,.noanim .track,.noanim .arch{transition:none!important}
 /* ---------- sheets / confirm ---------- */
@@ -172,12 +171,8 @@ html[dir=rtl] .card .prog i{transform-origin:right}
 html[dir=rtl] .latin:not(.c){text-align:right}
 .latin.t1{letter-spacing:-.02em}
 html[dir=rtl] .ico.mirror{transform:scaleX(-1)}
-.logo{position:absolute;inset-inline-start:0;bottom:14px;max-width:640px;max-height:calc(100% - 14px);width:auto;height:auto;object-fit:contain;object-position:left bottom;opacity:0;transition:opacity 320ms var(--e-fade);filter:drop-shadow(0 4px 18px rgba(0,0,0,.45))}
-html[dir=rtl] .logo{object-position:right bottom}
-.logo.in{opacity:1}
-.d-meta .fadein{animation:fi 400ms var(--e-move) backwards}
-/* edge bump (ui.bump): a swallowed horizontal move at a row end nudges the card 8px and back. Physical direction (not mirrored); never .k-rev */
-.card.bump-r:not(.k-rev){animation:bumpR 180ms var(--e-unfocus)}
-.card.bump-l:not(.k-rev){animation:bumpL 180ms var(--e-unfocus)}
+/* edge bump (ui.bump): a swallowed horizontal move at a row end nudges the card 8px and back. Physical direction (not mirrored) */
+.card.bump-r{animation:bumpR 180ms var(--e-unfocus)}
+.card.bump-l{animation:bumpL 180ms var(--e-unfocus)}
 @keyframes bumpR{50%{transform:translateX(8px)}}
 @keyframes bumpL{50%{transform:translateX(-8px)}}

@@ -27,29 +27,28 @@
   /* ================= Home ================= */
   S.home = function (root, params, restore) {
     // page y of .rows; focused row header lands at ANCHOR (the lower part of the row above stays visible)
-    var HERO_ROWS_TOP = 872, ANCHOR = 330;
+    var HERO_ROWS_TOP = 480, ANCHOR = 330;
     var dead = false, st = { mode: 'hero', row: -1 }, logged = N.isLoggedIn();
     var heroes = [], defs = [], rowEls = [], tracks = [], cards = [], mem = [], tops = [], cwIds = {}, rowObjs = [];
     var hpage, bb, bbE, dotsEl, playBtn, wlBtn = null, infoBtn, heroBtns = [], heroUi, rowsEl, noteBtn = null, noteEl = null;
     var curPost = null, curImm = false, shownKey = '', fT = null, bbT = null, flip = false, lastAct = Date.now(), advT = null, rowsTy = null, heroIdx = 0, heroNav = 0, heroT = null, wlBusy = {};
-    root.classList.add('home');
+    root.classList.add('home'); N.stage.home(true);
     var sk = skeletonHome(root);
     function act() { lastAct = Date.now(); }
     document.addEventListener('keydown', act);
 
     function load() {
       var cw = logged ? N.api.get('continue_watching').catch(function () { return null; }) : Promise.resolve(null);
-      var tmOn = N.tmdb.enabled(), tmH = Promise.resolve([]);
-      if (tmOn) { root.classList.add('tm'); N.tmdb.startHome(); tmH = N.tmdb.heroes(6, 3200).catch(function () { return []; }); }
-      Promise.all([N.getHome(), cw, tmH]).then(function (res) { if (!dead) build(res[0], N.cwHidden.filter(extractPosts(res[1])), res[2], !!res[1]); }) // locally dismissed ids stay hidden (screens/progress.js)
+      Promise.all([N.getHome(), cw]).then(function (res) { if (!dead) build(res[0], N.cwHidden.filter(extractPosts(res[1])), !!res[1]); }) // locally dismissed ids stay hidden (screens/progress.js)
         .catch(function (e) { if (dead) return; N.splashReady(); errorView(root, e, function () { root.innerHTML = ''; sk = skeletonHome(root); load(); }); });
     }
 
     function wlTok() { return (N.session && N.session.token) || ''; }
-    function build(h, cwPosts, tmHeroes, cwOk) {
+    function build(h, cwPosts, cwOk) {
       root.removeChild(sk);
       heroes = ((h.hero_header && h.hero_header.posts) || []).slice(0, 8);
-      if (tmHeroes && tmHeroes.length >= 3) heroes = tmHeroes;
+      // the title watched last opens the hero (Play = Resume), then the featured ones
+      if (cwPosts[0]) heroes = [cwPosts[0]].concat(heroes.filter(function (p) { return String(p.id) !== String(cwPosts[0].id); })).slice(0, 8);
       if (cwOk) for (var ck in N.cwData) if (N.cwData.hasOwnProperty(ck)) delete N.cwData[ck]; // fresh list: drop entries that left Continue Watching
       cwPosts.forEach(function (p) { cwIds[p.id] = true; N.cwData[p.id] = p.data || {}; });
       if (cwPosts.length) defs.push({ key: 'cw', kind: 'cw', title: N.t('continueWatching'), posts: cwPosts });
@@ -63,7 +62,7 @@
       var mark = el('img', 'home-mark'); mark.alt = ''; mark.src = 'img/logo-mark.png'; hpage.appendChild(mark);
       // billboard
       bb = el('div', 'bb'); bbE = {};
-      ['title:bb-title t1', 'sub:bb-sub', 'meta:bb-meta', 'plot:bb-plot'].forEach(function (s) {
+      ['title:bb-title t1', 'sub:bb-sub', 'meta:bb-meta'].forEach(function (s) {
         var p = s.split(':'), e = el('div', 'bb-i ' + p[1]); bbE[p[0]] = e; bb.appendChild(e);
       });
       hpage.appendChild(bb);
@@ -106,7 +105,6 @@
       else if (noteBtn) N.nav.focus(noteBtn, true);
       advT = setInterval(autoAdvance, 1000);
       if (logged) refreshWl(false);
-      tmSetup();
     }
     // instant layout change for the page AND the stage art (the .mv wrapper lives outside root)
     function still(fn) {
@@ -120,7 +118,7 @@
     // one row = {d, row, tr, cs, ws}; d.posts are cards in order. Closures resolve row/card indexes lazily (rows and cards can be inserted/removed).
     function addCard(r, p, i) {
       var d = r.d, c, w;
-      if (d.kind === 'cw') { c = N.cwCard(p); w = 548; } else if (d.kind === 'land') { c = ui.card(p, 'land'); w = 404; }
+      if (d.kind === 'cw') { c = N.cwCard(p); w = 404; } else if (d.kind === 'land') { c = ui.card(p, 'land'); w = 404; }
       else if (d.kind === 'top') { c = ui.card(p, 'top', { rank: i + 1 }); w = i + 1 >= 10 ? 440 : 360; }
       else { c = ui.card(p, 'poster'); w = 250; }
       c.onfocus2 = function () { onCardFocus(defs.indexOf(d), r.cs.indexOf(c)); };
@@ -180,33 +178,6 @@
       else if (noteBtn) N.nav.focus(noteBtn);
       else if (heroes.length) N.nav.focus(playBtn);
       else setRowsRest();
-    }
-    var tmRows = {}, tmFeeds = [];
-    function tmSetup() {
-      if (!N.tmdb.enabled()) return;
-      var TD = [['trend', 'trendingWeek', 5], ['fresh', 'newSeries', 5], ['pop', 'popularMovies', 5]];
-      TD.forEach(function (x) {
-        var f = N.tmdb.feed(x[0]); tmFeeds.push(f);
-        function cb() {
-          if (dead) return;
-          var items = f.items.slice().sort(function (a, b) { return a.i - b.i; }), r = tmRows[x[0]];
-          if (!r) {
-            if (items.length < x[2]) return;
-            var d = { key: 'tm_' + x[0], title: N.t(x[1]), kind: 'poster', posts: items.map(function (it) { return it.post; }) };
-            r = tmRows[x[0]] = makeRow(d); r.n = items.length;
-            // after cw/wl, keeping trend < fresh < pop order
-            var order = { tm_trend: 0, tm_fresh: 1, tm_pop: 2 }, at = 0;
-            while (at < defs.length && (defs[at].key === 'cw' || defs[at].key === 'ne' || defs[at].key === 'wl' || (order[defs[at].key] !== undefined && order[defs[at].key] < order[d.key]))) at++;
-            insertRowAt(r, at);
-          } else {
-            var seen = {}; r.d.posts.forEach(function (p) { seen[p.id] = 1; });
-            items.forEach(function (it) { if (!seen[it.post.id]) { seen[it.post.id] = 1; r.d.posts.push(it.post); addCard(r, it.post, r.d.posts.length - 1); } });
-            var s0 = r.tr._s; ui.layoutTrack(r.tr, r.cs, r.ws, 40); r.tr._s = s0;
-          }
-          if (f.done) f.unsubscribe(cb);
-        }
-        f.subscribe(cb);
-      });
     }
 
     /* ---- watchlist row + context menu ---- */
@@ -281,7 +252,7 @@
     function dismiss(r, c, p) {
       if (c._gone) return;
       N.cwDismiss(p); delete cwIds[p.id];
-      if (heroes[heroIdx] && heroes[heroIdx].id === p.id) playBtn.lastChild.textContent = N.t('play');
+      if (heroes[heroIdx] && heroes[heroIdx].id === p.id) { heroUiFor(heroIdx); fill(heroes[heroIdx]); }
       removeCard(r, c);
     }
     // fade the card out (.gone), then splice it and slide its following siblings into the gap; an emptied row is removed
@@ -312,18 +283,11 @@
     function goDetails(p, play) { if (p) N.go('details', { id: p.id, autoplay: play ? 1 : 0 }); }
 
     /* ---- billboard (hero mode only) ---- */
+    function cwOf(p) { return N.cwNorm({ data: N.cwData[p.id] }); }
     function fill(p) {
       ui.txt(bbE.title, N.title(p));
       var o = N.titleAlt(p); ui.txt(bbE.sub, o); bbE.sub.style.display = o ? '' : 'none';
-      bbE.meta.innerHTML = ''; bbE.meta.appendChild(ui.meta(p, { genres: 2 }));
-      ui.txt(bbE.plot, N.plot(p));
-      bbE.title.classList.remove('has-logo');
-      if (p._logo) {
-        var im = el('img', 'logo'); im.alt = ''; im.decoding = 'async'; bbE.title.appendChild(im); bbE.title.classList.add('has-logo');
-        im.onload = function () { im.classList.add('in'); };
-        im.onerror = function () { if (im.parentNode) im.parentNode.removeChild(im); bbE.title.classList.remove('has-logo'); };
-        im.src = p._logo;
-      }
+      bbE.meta.innerHTML = ''; bbE.meta.appendChild(cwIds[p.id] ? ui.dots(el('div', 'meta'), cwOf(p).parts) : ui.meta(p, { genres: 2 }));
     }
     function swapBB(p, first) {
       clearTimeout(bbT);
@@ -346,7 +310,10 @@
     function heroUiFor(i) {
       var p = heroes[i], kids = dotsEl.children;
       for (var k = 0; k < kids.length; k++) kids[k].classList.toggle('on', k === i);
-      playBtn.lastChild.textContent = cwIds[p.id] ? N.t('resume') : N.t('play');
+      var bar = playBtn.querySelector('.bar'), prog = cwIds[p.id] ? cwOf(p).prog : 0;
+      if (bar) playBtn.removeChild(bar);
+      playBtn.querySelector('span').textContent = N.t(cwIds[p.id] ? 'resume' : 'play');
+      if (prog) { bar = el('div', 'bar'); bar.appendChild(el('i')).style.transform = 'scaleX(' + prog.toFixed(3) + ')'; playBtn.appendChild(bar); }
       wlIcon();
     }
     function setHero(i, first) {
@@ -397,7 +364,7 @@
     function setRow(ri) {
       if (tops[ri] === undefined) return;
       // the guest note sits at the page bottom (y 1020) so the last row stays in full view above it
-      var ty = noteEl && ri === defs.length ? 1020 - (HERO_ROWS_TOP + tops[ri] + noteEl.offsetHeight) : ANCHOR - (HERO_ROWS_TOP + tops[ri]);
+      var ty = noteEl && ri === defs.length ? 1020 - (HERO_ROWS_TOP + tops[ri] + noteEl.offsetHeight) : ri === 0 ? 0 : ANCHOR - (HERO_ROWS_TOP + tops[ri]); // the first row is in full view under the billboard already
       if (rowsTy !== ty) { rowsTy = ty; hpage.style.transform = 'translateY(' + ty + 'px)'; N.stage.offset(ty); }
       if (st.row !== ri) { st.row = ri; windowRows(ri); }
     }

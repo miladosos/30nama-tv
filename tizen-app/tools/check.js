@@ -16,11 +16,11 @@ function fail(msg) { bad++; console.error('FAIL ' + msg); }
   });
 })(path.join(APP, 'js'));
 
-// 2. every local <script src> / stylesheet in index.html exists (tmdb-token.js is optional and generated at build time)
+// 2. every local <script src> / stylesheet in index.html exists
 var html = fs.readFileSync(path.join(APP, 'index.html'), 'utf8'), re = /(?:src|href)="([^"]+)"/g, m;
 while ((m = re.exec(html))) {
   var u = m[1];
-  if (/^(https?:|data:|#|\$WEBAPIS)/.test(u) || u === 'js/tmdb-token.js') continue;
+  if (/^(https?:|data:|#|\$WEBAPIS)/.test(u)) continue;
   if (!fs.existsSync(path.join(APP, u.split(/[?#]/)[0]))) fail('index.html references missing file ' + u);
 }
 

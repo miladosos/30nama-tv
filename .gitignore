@@ -1,5 +1,4 @@
 # secrets / personal
-tizen-app/js/tmdb-token.js
 .wizard.env
 *.p12
 *.pwd

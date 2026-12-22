@@ -12,7 +12,6 @@
   S.info = function (post) {
     var cover = post && post.image && post.image.cover;
     var c = cover && (cover.webp || cover.jpg);
-    if (post && post._bd && (post._bdPref || !c)) return { src: post._bd, bleed: false, id: post.id };
     if (c) return { src: c, bleed: false, id: post.id };
     var po = post && post.image && post.image.poster, p = po && ((po.webp && (po.webp.large || po.webp.medium)) || (po.jpg && (po.jpg.large || po.jpg.medium)));
     if (p) return { src: p, bleed: true, id: post.id };
@@ -57,6 +56,7 @@
   S.cancel = function () { clearTimeout(timer); };
   S.dim = function (level) { init(); dimEl.style.opacity = level; };
   S.details = function (on) { init(); stageEl.classList.toggle('details', !!on); };
+  S.home = function (on) { init(); stageEl.classList.toggle('home', !!on); };
   S.neutral = function (on) { init(); stageEl.classList.toggle('neutral', !!on); };
   // hero backdrop follows the home page scroll (clamped one screen up); 0 resets
   S.offset = function (ty) { init(); mvEl.style.transform = ty ? 'translateY(' + Math.max(ty, -1080) + 'px)' : ''; };

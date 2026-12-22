@@ -1,10 +1,10 @@
 // Headless playback tests for CI: a fake 30nama API and a fake AVPlay with a controllable clock, so no account or network is needed.
-// Usage: node tizen-app/tools/player-test.js [baseUrl] [group...]   (groups: resume errors autoplay subs seek marks home; default all, side by side)
+// Usage: node tizen-app/tools/player-test.js [baseUrl] [group...]   (groups: resume errors autoplay subs seek marks pages home; default all, side by side)
 //        (dev server already running; needs `playwright`, or `playwright-core` + Chrome)
 var pw, launch = {};
 try { pw = require('playwright'); } catch (e) { pw = require('playwright-core'); launch.channel = 'chrome'; }
 var BASE = process.argv[2] || 'http://localhost:8080/', SHOTS = process.env.SHOTS;
-var bad = 0, obs = [], resume = null, down = false, updAt = null, hostsUsed = [];
+var bad = 0, obs = [], resume = null, down = false, updAt = null, many = 0, cwList = [], hostsUsed = [];
 function check(name, ok, got) { if (!ok) bad++; console.log((ok ? 'ok    ' : 'FAIL  ') + name + (ok ? '' : '  got ' + JSON.stringify(got))); }
 function mk(id, t) { return { id: id, title: { english: t }, options: { is_series: 1 }, info: { year: 2020 }, image: {}, air: {}, cast: [{ name: 'Some Actor', as: 'X' }] }; }
 var show = mk(7, 'Test Show');
@@ -18,14 +18,15 @@ function api(name, q) {
   if (name === 'user') return { user_name: 'u', user_id: 1, user_session: 'tok' };
   if (name === 'home_stream') return { hero_header: { posts: [show] }, movies: { posts: [mk(8, 'Other')] } };
   if (name === 'single') return Object.assign({}, show, { note: { update: updAt ? [{ title: 'اضافه شدن قسمت جدید', date: { g: updAt } }] : null } });
-  if (name === 'stream') return { hls: [ep(1), ep(2), ep(3)], continue_watching: resume };
+  if (name === 'stream') return { hls: many ? Array.from({ length: many }, function (_, i) { var e = ep(1); e.info = { file_id: 101 + i, post_id: 7, season: 1, episode: i + 1 }; return e; }) : [ep(1), ep(2), ep(3)], continue_watching: resume };
   if (name === 'user_mylist') return { watchlist: { post: [7] } };
   if (name === 'user_list') return { posts: [show], pages: 1, total: 1 };
+  if (name === 'continue_watching') return { posts: cwList };
   if (name === 'search') { for (i = 0; i < 24; i++) a.push(mk(page * 1000 + i, 'R' + i)); return { posts: a, page: page, pages: 2, total: 48 }; }
   return {};
 }
 // no group given: one process per group, at the same time (each has its own browser and fake server state)
-var ALL = ['resume', 'errors', 'autoplay', 'subs', 'seek', 'marks', 'home'], groups = process.argv.slice(3);
+var ALL = ['resume', 'errors', 'autoplay', 'subs', 'seek', 'marks', 'pages', 'home'], groups = process.argv.slice(3);
 if (!groups.length) {
   var cp = require('child_process'), left = ALL.length, failed = 0;
   ALL.forEach(function (g) {
@@ -96,7 +97,7 @@ if (!groups.length) {
   check('finished episode: button offers the next one', await btn() === 'Next episode', await btn());
   await ok(); t = await T(); check('... and plays it from the start', t.idx === 1 && t.seeks.length === 2, t);
   await close(); x = await ev(function () { return document.querySelectorAll('.eps-w .wd').length; }); check('watched mark on the finished episode', x === 1, x);
-  if (SHOTS) { await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await wait(700); await p.screenshot({ path: SHOTS + '/details.png' }); }
+  if (SHOTS) { await wait(700); await p.screenshot({ path: SHOTS + '/details.png' }); }
 
   }
   // errors
@@ -146,9 +147,33 @@ if (!groups.length) {
   }
   // watched menu
   if (group('marks')) {
-  await fresh(); await details(); await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowRight'); await hold('Enter', 800); await wait(300);
+  await fresh(); await details(); await ev(function () { N.nav.focus(document.querySelectorAll('.epr')[1], true); }); await hold('Enter', 800); await wait(300);
   x = await ev(function () { return document.querySelectorAll('.cmenu .btn').length; }); check('hold OK on an episode opens the menu', x === 2, x);
   await p.keyboard.press('ArrowDown'); await ok(); await wait(300); x = [await ev(function () { return document.querySelectorAll('.eps-w .wd').length; }), await btn()]; check('mark all up to here', x.join() === '2,Next episode', x);
+
+  }
+  // series page: moving between the two columns, number grid; Home opening on the last watched title
+  if (group('pages')) {
+  async function keys(s) { for (var c of s) { await p.keyboard.press({ L: 'ArrowLeft', R: 'ArrowRight', U: 'ArrowUp', D: 'ArrowDown' }[c]); await wait(60); } await wait(300); }
+  function cur() { return ev(function () { var c = N.nav.cur; return c ? c.className.split(' ')[0] + ':' + ((c.querySelector('.no, .tab, .ct, span') || c).textContent) : ''; }); }
+  async function path(name, s, want) { await keys(s); var g = await cur(); check(name, g === want, g); }
+  await fresh(); await details();
+  await path('Right past the buttons goes to the episodes', 'RRR', 'epr:1'); await path('Down moves along the list', 'D', 'epr:2');
+  await path('Down past the last episode goes to the cast', 'D', 'card:SA'); await path('Up returns to that episode', 'U', 'epr:2');
+  await path('Up past the first goes to the season', 'UU', 'pill:Season 1'); await path('the next season opens', 'RD', 'epr:1');
+  x = await ev(function () { return document.querySelectorAll('.epr').length; }); check('... with its own episodes', x === 1, x);
+  await path('Left returns to Play', 'L', 'btn:Play');
+  many = 120; await fresh({ lang: 'fa' }); await details(); x = await ev(function () { return [document.querySelectorAll('.epc').length, document.querySelectorAll('.tabs .pill').length]; });
+  check('a long season is a number grid, 50 a page', x.join() === '50,3', x);
+  await path('fa: Left goes to the grid', 'LL', 'epc:1'); await path('... and along it, Down is one line', 'LD', 'epc:12');
+  await path('Right at the line start returns to Play', 'RR', 'btn:پخش');
+  many = 45; resume = { file_id: 140, time: 600, duration: 7200 }; await fresh(); await details(); await path('the grid opens at the episode in progress', 'RRRR', 'epc:40');
+  await path('Down to a shorter last line', 'D', 'epc:45'); many = 0; resume = null;
+  cwList = [Object.assign(mk(9, 'Half Seen'), { data: { season: 1, episode: 4, time: 600, progress: 50 } })];
+  await fresh(); x = await ev(function () { return [document.querySelector('.bb-title').textContent, document.querySelector('.hero-ui .btn span').textContent, document.querySelector('.hrow').getBoundingClientRect().bottom <= 1080]; });
+  check('Home opens on the title watched last, its row in full view', x.join() === 'Half Seen,Resume,true', x);
+  await path('Down goes to Continue Watching', 'D', 'card:Half Seen'); x = await ev(function () { return document.querySelector('.hpage').getBoundingClientRect().top; }); check('... without scrolling', x === 0, x);
+  cwList = [];
 
   }
   // new episodes row

@@ -106,6 +106,8 @@
     t = t ? String(t) : '';
     return (GENERIC_EP_EN.test(t) || GENERIC_EP_FA.test(t)) ? '' : t;
   };
+  // episode length in minutes (the API sends minutes or seconds)
+  ui.epMin = function (it) { var i = (it && it.info) || {}, d = Number(i.duration || i.time || 0); return d > 600 ? d / 60 : d; };
   // k-ep card (tvOS episode tile): cover art + dim/gradient/numeral overlays, caption '.ce' (Episode N · duration) + '.ct' (real name, hidden when empty).
   // o: {progress: 0..1, watched}. Returns the focusable .card (c._src is the cover; load with ui.load).
   ui.epCard = function (it, idx, post, o) {
@@ -116,7 +118,7 @@
     var c = ui.card(post, 'ep', { cap: false, overlays: ov }), ph = c._art.querySelector('.ph');
     if (ph) c._art.removeChild(ph);
     c._src = ui.coverUrl(post) || c._src;
-    var dur = Number(i.duration || i.time || 0); if (dur > 600) dur = dur / 60;
+    var dur = ui.epMin(it);
     var cap = el('div', 'cap'), ce = el('div', 'ce'), ct = el('div', 'ct');
     ce.appendChild(el('span', '', N.tf('epN', { n: n })));
     if (dur) { ce.appendChild(el('i', 'dot-s')); ce.appendChild(el('span', '', N.fmt.dur(dur))); }
@@ -193,9 +195,9 @@
     if (box._ty === ty) return ty; box._ty = ty;
     box.style.transform = 'translateY(' + ty + 'px)'; return ty;
   };
-  // edge bump: a horizontal move swallowed at a row end nudges the focused card 8px (physical direction) and back. Never on .k-rev (it scales itself).
+  // edge bump: a horizontal move swallowed at a row end nudges the focused card 8px (physical direction) and back.
   ui.bump = function (e, dir) {
-    if (!e || !e.classList || !e.classList.contains('card') || e.classList.contains('k-rev') || document.body.classList.contains('calm')) return;
+    if (!e || !e.classList || !e.classList.contains('card') || document.body.classList.contains('calm')) return;
     var c = dir === 'right' ? 'bump-r' : 'bump-l';
     e.classList.remove('bump-r', 'bump-l'); void e.offsetWidth; e.classList.add(c);
     clearTimeout(e._bumpT); e._bumpT = setTimeout(function () { e.classList.remove(c); }, 200);

@@ -13,7 +13,8 @@ An unofficial 30nama.com client for Samsung Tizen TVs, designed after the Apple 
 - Sign in by scanning a QR code with your phone (login required)
 - Continue Watching with real progress, plus an In Progress section where you can remove items
 - Watchlist row and My List
-- Details with inline seasons and episodes, cast, resume and start over
+- Series pages with the episodes beside the summary: progress and watched marks at a glance, and a number grid for long seasons
+- Home opens on the show you are watching, with Continue Watching right below it
 - Player: -30s / play-pause / +30s / next episode, quality and audio (original, 5.1, stereo) menus, episodes panel
 - Hold Left/Right (or rewind/fast-forward) to seek faster: 10 s steps, then 30 s, 60 s and 5 min
 - Watched marks on episodes (hold OK on an episode to change them); Play moves on to the next episode when one is finished
@@ -21,15 +22,14 @@ An unofficial 30nama.com client for Samsung Tizen TVs, designed after the Apple 
 - "New episodes for you" row for series on your Watchlist
 - Persian and English subtitles with live appearance settings: colour, size, background, position, weight
 - Samsung AVPlay with HLS playback at the highest available quality (HTML5 + hls.js fallback)
-- Optional TMDB enrichment: trending rows, cast and crew, reviews, recommendations
 
 ## Screenshots
 
-| Login | Details |
+| Login | Series page |
 |---|---|
-| ![Login](docs/images/login.jpg) | ![Details](docs/images/details.jpg) |
-| **Episodes** | **Search** |
-| ![Episodes](docs/images/episodes.jpg) | ![Search](docs/images/search.jpg) |
+| ![Login](docs/images/login.jpg) | ![Series page](docs/images/details.jpg) |
+| **Long season** | **Search** |
+| ![Long season](docs/images/episodes.jpg) | ![Search](docs/images/search.jpg) |
 | **Player** | |
 | ![Player](docs/images/player.jpg) | |
 
@@ -61,23 +61,6 @@ Requires [Tizen Studio](https://developer.tizen.org/development/tizen-studio/dow
 ./install-wizard.sh                              # guided: reads the DUID, creates certificate and profile
 ./build.sh <security-profile> [<tv-ip>:26101]    # manual build; with a target it also installs and launches
 ```
-
-## Optional: TMDB setup (build-from-source only)
-
-This repo uses TMDB to add trending rows, cast, reviews and recommendations. It is off by default and the app works fully without it.
-
-**Build-from-source only.** The token is baked in at build time, so this only applies when you [build from source](#option-3-build-from-source). The TizenBrew module and the prebuilt `.wgt` never include a token, so TMDB stays off there.
-
-1. Create a free account at themoviedb.org and copy your **API Read Access Token** (v4) from Settings, API.
-2. Copy the example file:
-   ```
-   cp tizen-app/js/tmdb-token.example.js tizen-app/js/tmdb-token.js
-   ```
-3. Open `tizen-app/js/tmdb-token.js` and paste the token between the quotes:
-   ```js
-   N.config.tmdbToken = 'eyJhbGciOi...';
-   ```
-4. Rebuild and reinstall. The Home screen then shows the extra rows, and Details gains cast, reviews and recommendations.
 
 ## Development
 

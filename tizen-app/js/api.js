@@ -200,7 +200,7 @@
   };
   N.plot = function (p) {
     var t = (p && p.plot) || {}, s;
-    if (N.lang === 'fa') s = (t.local && N.FA.test(t.local)) ? t.local : ((p && p._faPlot) || t.english || t.local || '');
+    if (N.lang === 'fa') s = (t.local && N.FA.test(t.local)) ? t.local : (t.english || t.local || '');
     else s = t.english || t.local || '';
     return N.unent(s);
   };
