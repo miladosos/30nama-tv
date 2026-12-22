@@ -10,10 +10,11 @@ Plain HTML/CSS/JS web app (no build step). Base resolution 1920x1080.
 - `js/config.js`: constants, API keys (WEBTV verified, ANDROIDTV fallback), key codes, storage and DOM helpers, toast.
 - `js/i18n.js`: en/fa strings, `N.setLang` (sets `lang`/`dir`).
 - `js/api.js`: endpoint discovery with fallback hosts, `test` probing, `N.api.get/call`, session (`localStorage`).
+- `js/history.js`: per-title memory on the TV (`N.hist`, `n30.hist.<user>`): watched episodes, last position, subtitle/audio choice per series, newest-episode date.
 - `js/nav.js`: spatial navigation with per-element `onnav(dir)` overrides, `onfocus2` focus hook, container `reveal`, scopes, key-repeat "fast" mode (`body.fast`), `tizen.tvinputdevice.registerKey`.
 - `js/stage.js`: persistent backdrop (two layers, decode-then-crossfade, Ken Burns, poster-bleed fallback).
 - `js/ui.js`: icons, card factory (poster/land/top/grid/tile), meta line, start-anchored tracks, vertical scroll helper, episode tiles.
-- `js/player.js`: AVPlay backend (when `window.webapis.avplay` exists) or `<video>` + hls.js; WebVTT overlay (en/fa/off, size from settings), resume, scrubber with seek bubble, skip intro/recap pill, Up Next card with autoplay countdown, audio/subtitle sheet (Up), episodes sheet (Down), observer heartbeat (10 s).
+- `js/player.js`: AVPlay backend (when `window.webapis.avplay` exists) or `<video>` + hls.js; WebVTT overlay (en/fa/off, size from settings), resume, scrubber with seek bubble, skip intro/recap pill, Up Next card with autoplay countdown, audio/subtitle sheet (Up), episodes sheet (Down), observer heartbeat (30 s), hold-to-seek (`holdSeek`), automatic-quality fallback and retry on errors.
 - `js/screens/`: `common.js` (registry `N.screens` + shared helpers `N.sc`), then one file per screen: `login.js`, `home.js`, `details.js`, `search.js`, `archive.js`, `settings.js`. QR login, Home (billboard + rows + Top 10 + continue watching), Details (+ seasons/episodes sheet), Search (grid keyboard beside the results), Archive (genres + paged grid + sort), Settings (two panes).
 - `js/app.js`: boot, router with page transitions, icon rail (expands on focus), exit/sign-out confirm sheets, splash, Back handling (content -> rail -> exit confirm).
 - `js/lib/`: `qrcode.js` (qrcode-generator 1.4.4), `hls.min.js` (hls.js 1.5.17), both bundled locally.

@@ -15,6 +15,10 @@ An unofficial 30nama.com client for Samsung Tizen TVs, designed after the Apple 
 - Watchlist row and My List
 - Details with inline seasons and episodes, cast, resume and start over
 - Player: -30s / play-pause / +30s / next episode, quality and audio (original, 5.1, stereo) menus, episodes panel
+- Hold Left/Right (or rewind/fast-forward) to seek faster: 10 s steps, then 30 s, 60 s and 5 min
+- Watched marks on episodes (hold OK on an episode to change them); Play moves on to the next episode when one is finished
+- Subtitle and audio choices remembered per series
+- "New episodes for you" row for series on your Watchlist
 - Persian and English subtitles with live appearance settings: colour, size, background, position, weight
 - Samsung AVPlay with HLS playback at the highest available quality (HTML5 + hls.js fallback)
 - Optional TMDB enrichment: trending rows, cast and crew, reviews, recommendations
@@ -88,7 +92,7 @@ Then open http://localhost:8080/. The proxy forwards API and HLS requests to avo
 
 ### CI and releases
 
-Every push to `main` and every pull request runs `.github/workflows/ci.yml`: an ES5 syntax check of `tizen-app/js` plus a version-consistency check (`tizen-app/tools/check.js`) and a headless smoke test that boots the app in Persian and English (`tizen-app/tools/smoke.js`).
+Every push to `main` and every pull request runs `.github/workflows/ci.yml`: an ES5 syntax check of `tizen-app/js` plus a version-consistency check (`tizen-app/tools/check.js`) a headless smoke test that boots the app in Persian and English (`tizen-app/tools/smoke.js`), and playback tests against a fake API and a fake AVPlay (`tizen-app/tools/player-test.js`).
 
 To publish a release, push a version tag:
 

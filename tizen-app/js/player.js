@@ -8,6 +8,10 @@
     popSub: null, subPrev: null
   };
   N.addStrings({
+    en: { tryAuto: 'Trying automatic quality…', errHint: 'Press OK to try again, or Back to leave' },
+    fa: { tryAuto: 'تلاش با کیفیت خودکار…', errHint: 'برای تلاش دوباره OK و برای خروج Back را بزنید' }
+  });
+  N.addStrings({
     en: { subStyle: 'Appearance', subLook: 'Subtitle appearance', ssColor: 'Color', ssSize: 'Size', ssBg: 'Background', ssPos: 'Position', ssWeight: 'Font weight',
       cWhite: 'White', cYellow: 'Yellow', cCyan: 'Cyan', cGreen: 'Green', cMagenta: 'Magenta', xlarge: 'Extra large',
       bgShadow: 'Drop shadow', bgOutline: 'Outline', bgBox: 'Translucent box', bgSolid: 'Solid box', posLow: 'Low', posNormal: 'Normal', posHigh: 'High', wRegular: 'Regular', wBold: 'Bold' },
@@ -57,32 +61,34 @@
   /* ---------- backends ---------- */
   function avBackend() {
     var av = webapis.avplay, state = { dur: 0, cur: 0, url: null };
+    function fail(m) { if (P.be === be) P.onError(m); }
     var be = {
       name: 'avplay',
       load: function (url, startSec, cb) {
-        state.url = url;
+        state.url = url; state.cur = startSec > 5 ? startSec : 0;
         $('avplayObj').style.display = 'block';
         document.body.classList.add('av'); document.documentElement.classList.add('avh');
         try { av.close(); } catch (e) {}
-        try { av.open(String(url)); } catch (e) { P.onError('open ' + (e && e.message || e)); return; }
+        try { av.open(String(url)); } catch (e) { fail('open ' + (e && e.message || e)); return; }
         av.setDisplayRect(0, 0, 1920, 1080);
         try { av.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX'); } catch (e) {}
         av.setListener({
-          onbufferingstart: function () { P.spin(true); },
-          onbufferingcomplete: function () { P.spin(false); },
+          onbufferingstart: function () { if (P.be === be) P.spin(true); },
+          onbufferingcomplete: function () { if (P.be === be) P.spin(false); },
           oncurrentplaytime: function (ms) { state.cur = ms / 1000; },
-          onstreamcompleted: function () { P.onEnded(); },
+          onstreamcompleted: function () { if (P.be === be) P.onEnded(); },
           onevent: function () {},
-          onerror: function (err) { P.onError(String(err)); },
+          onerror: function (err) { fail(String(err)); },
           onsubtitlechange: function () {}
         });
         av.prepareAsync(function () {
+          if (P.be !== be) return; // closed or replaced while preparing
           try { state.dur = av.getDuration() / 1000; } catch (e) {}
           av.play();
           if (startSec > 5) { try { av.seekTo(Math.floor(startSec * 1000)); } catch (e) {} }
           P.spin(false);
           if (cb) cb();
-        }, function (err) { P.onError(String(err)); });
+        }, function (err) { fail(String(err)); });
       },
       play: function () { try { av.play(); } catch (e) {} },
       pause: function () { try { av.pause(); } catch (e) {} },
@@ -96,7 +102,7 @@
           var info = av.getTotalTrackInfo();
           for (var i = 0; i < info.length; i++) if (info[i].type === 'AUDIO') {
             var lang = ''; try { lang = JSON.parse(info[i].extra_info).language; } catch (e) {}
-            out.push({ id: info[i].index, label: langName(lang) || N.tf('track', { n: out.length + 1 }) });
+            out.push({ id: info[i].index, lang: lang || '', label: langName(lang) || N.tf('track', { n: out.length + 1 }) });
           }
         } catch (e) {}
         return out;
@@ -118,7 +124,8 @@
   }
   function videoBackend() {
     var v = $('video'), hls = null;
-    return {
+    function fail(m) { if (P.be === be) P.onError(m); }
+    var be = {
       name: 'video',
       load: function (url, startSec, cb) {
         var started = false;
@@ -130,13 +137,13 @@
         }
         v.onwaiting = function () { P.spin(true); };
         v.onplaying = function () { P.spin(false); };
-        v.onended = function () { P.onEnded(); };
-        v.onerror = function () { P.onError('video error'); };
+        v.onended = function () { if (P.be === be) P.onEnded(); };
+        v.onerror = function () { fail('video error'); };
         v.onloadedmetadata = go;
         var src = N.proxied(url);
         if (window.Hls && Hls.isSupported()) {
           hls = new Hls({ enableWorker: false, abrEwmaDefaultEstimate: 5000000 }); // open near 1080p instead of 240p
-          hls.on(Hls.Events.ERROR, function (ev, d) { if (d && d.fatal) P.onError('hls ' + (d.response && d.response.code ? d.response.code + ' ' : '') + d.details); });
+          hls.on(Hls.Events.ERROR, function (ev, d) { if (d && d.fatal) fail('hls ' + (d.response && d.response.code ? d.response.code + ' ' : '') + d.details); });
           hls.on(Hls.Events.MANIFEST_PARSED, function () { setTimeout(go, 0); });
           hls.loadSource(src); hls.attachMedia(v);
         } else { v.src = src; }
@@ -152,7 +159,7 @@
         // renditions often share a generic NAME ('audio') and no LANGUAGE: fall back to the channel count, then 'Track N'
         return hls.audioTracks.map(function (t, i) {
           var nm = t.name && !/^(audio|track)?\s*\d*$/i.test(t.name) ? t.name : '', ch = parseInt(t.channels, 10) || 0;
-          return { id: i, label: langName(t.lang) || nm || (ch >= 6 ? N.t('ch6') : ch === 2 ? N.t('ch2') : '') || N.tf('track', { n: i + 1 }) };
+          return { id: i, lang: t.lang || '', label: langName(t.lang) || nm || (ch >= 6 ? N.t('ch6') : ch === 2 ? N.t('ch2') : '') || N.tf('track', { n: i + 1 }) };
         });
       },
       setAudio: function (id) { if (hls) hls.audioTrack = id; },
@@ -164,6 +171,7 @@
         v.removeAttribute('src'); try { v.load(); } catch (e) {}
       }
     };
+    return be;
   }
   // audio track language names (ISO 639-1/-2 codes), in the UI language
   var LANGS = {
@@ -218,7 +226,7 @@
       if (i >= lines.length) return;
       var parts = lines[i].split('-->'), s = ts(parts[0]), e = ts(parts[1].trim().split(/\s+/)[0]);
       if (s === null || e === null) return;
-      var txt = lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/\{\\an?\d\}/g, '');
+      var txt = lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/\{\\an?\d\}/g, '').replace(/\s+$/, '');
       cues.push({ s: s, e: e, t: txt });
     });
     cues.sort(function (a, b) { return a.s - b.s; });
@@ -230,22 +238,27 @@
     var se = $('subtitle'); if (se._t === txt) return; se._t = txt; se.innerHTML = '';
     if (txt) se.appendChild(N.el('span', 'cue', txt));
   }
+  var subReq = 0;
   P.setSub = function (lang) {
+    var my = ++subReq; // a slow download must not land on the next episode
     P.subLang = lang; P.cues = []; subText(''); subDir(P.subPrev ? prevLang() : lang);
     if (lang === 'off') return Promise.resolve();
     var item = P.items[P.index], u = item && item.file && subUrl(item.file.subtitle && item.file.subtitle[lang]);
     if (!u) return Promise.resolve();
     if (P.subCache[u]) { P.cues = P.subCache[u]; return Promise.resolve(); }
-    return fetch(N.proxied(u)).then(function (r) { return r.text(); }).then(function (t) {
-      P.subCache[u] = P.parseVTT(t); if (P.subLang === lang) P.cues = P.subCache[u];
-    }).catch(function () { N.toast(N.t('subFailed')); });
+    return fetch(N.proxied(u)).then(function (r) { if (!r.ok) throw new Error('subtitle ' + r.status); return r.text(); }).then(function (t) {
+      var cues = P.parseVTT(t); if (!cues.length) throw new Error('empty subtitle');
+      P.subCache[u] = cues; if (my === subReq) P.cues = cues;
+    }).catch(function () { if (my === subReq && P.open) N.toast(N.t('subFailed')); });
   };
   function renderSub(t) {
     var cs = P.cues, txt = '';
     if (cs.length) {
       var lo = 0, hi = cs.length - 1, idx = -1;
       while (lo <= hi) { var mid = (lo + hi) >> 1; if (cs[mid].s <= t) { idx = mid; lo = mid + 1; } else hi = mid - 1; }
-      for (var j = idx; j >= 0 && j > idx - 4; j--) if (cs[j].e > t) { txt = cs[j].t; break; }
+      // every cue on screen now, oldest first (dialogue over a sign, two speakers)
+      var on = []; for (var j = idx; j >= 0 && j > idx - 20; j--) if (cs[j].e > t && on.indexOf(cs[j].t) < 0) on.unshift(cs[j].t);
+      txt = on.join('\n');
     }
     subText(txt || P.subPrev || ''); // style preview: a sample line while no cue is on screen
   }
@@ -262,7 +275,7 @@
   P.cycleSub = function () {
     var opts = ['off'].concat(availableSubs(P.items[P.index]));
     var next = opts[(opts.indexOf(P.subLang) + 1) % opts.length];
-    N.store.set('sub', next); P.setSub(next);
+    saveSub(next); P.setSub(next);
     N.toast(N.t('subtitles') + ': ' + (next === 'off' ? N.t('off') : next === 'en' ? N.t('english') : N.t('persian')), 1500);
   };
   function availableSubs(item) {
@@ -275,8 +288,30 @@
   /* ---------- lifecycle ---------- */
   var SCRUB_W = 1740, glyphT = null, unState = null, el = N.el;
   P.spin = function (on) { $('player-spin').classList.toggle('hidden', !on); };
+  // subtitle / audio choices made in a series stay with that series; in a movie they are the general default (Settings), as before
+  function isSeries() { return !!(P.post && P.post.options && P.post.options.is_series) || P.items.length > 1; }
+  function pref() { return (isSeries() && N.hist.get(P.post.id).p) || {}; }
+  function saveSub(l) { if (isSeries()) N.hist.setPref(P.post.id, { sub: l }); else N.store.set('sub', l); }
+  function saveCh(c) { if (isSeries()) N.hist.setPref(P.post.id, { ch: c }); else N.store.set('audioCh', c); }
+  // audio language: remembered as language code + position; applied again after every (re)load
+  function pickAudio(tracks, t, j) {
+    P.audioSel = t.id; P.audioWant = { al: t.lang, ai: j }; P.be.setAudio(t.id);
+    if (isSeries()) N.hist.setPref(P.post.id, P.audioWant);
+  }
+  function applyAudio() {
+    var w = P.audioWant, tr, j, hit = null; if (!w || w.ai === undefined) return;
+    tr = P.be.audioTracks(); if (tr.length < 2) return;
+    if (tr[w.ai] && tr[w.ai].lang === w.al) hit = tr[w.ai];
+    for (j = 0; !hit && w.al && j < tr.length; j++) if (tr[j].lang === w.al) hit = tr[j];
+    if (hit) { P.audioSel = hit.id; if (hit !== tr[0]) P.be.setAudio(hit.id); }
+  }
+  // the TV screensaver must stay off while a video plays (it is an app's job on Tizen)
+  function saver(on) {
+    try { var a = webapis.appcommon, s = a.AppCommonScreenSaverState; a.setScreenSaver(on ? s.SCREEN_SAVER_ON : s.SCREEN_SAVER_OFF, function () {}, function () {}); } catch (e) {}
+  }
   P.start = function (post, items, index, resume) {
-    P.post = post; P.items = items; P.resume = resume || null; P.open = true; P.qSel = null; P.chSel = null; P.ctl = -1;
+    P.post = post; P.items = items; P.resume = resume || null; P.open = true; P.qSel = null; P.autoFb = false; P.ctl = -1; P.hold = null;
+    var pf = pref(); P.chSel = pf.ch || null; P.audioWant = pf;
     $('player').classList.remove('hidden');
     P.subPrev = null; SS.apply();
     document.body.classList.add('playing');
@@ -300,21 +335,22 @@
     P.reportNow();
     if (P.be) P.be.stop();
     closePop(true); closePanel(true); P.ctl = -1; dropFocus();
-    P.index = i; P.paused = false; P.cues = []; P.subLang = N.store.get('sub', 'off'); P.audioSel = null;
-    var pl = $('player'); pl.classList.remove('paused');
+    if (i !== P.index) P.autoFb = false;
+    P.index = i; P.paused = false; P.cues = []; P.subLang = pref().sub || N.store.get('sub', 'off'); P.audioSel = null; P.failed = false; P.marked = false;
+    var pl = $('player'); pl.classList.remove('paused', 'failed');
     subText(''); P.hideSkip(); P.hideUpNext(true);
-    var m3u8 = item.file && P.pickUrl(item.file.m3u8);
+    var m3u8 = item.file && P.pickUrl(item.file.m3u8, P.autoFb ? { q: 'auto', ch: P.chSel || N.store.get('audioCh', 'default') } : null);
     if (typeof m3u8 === 'string') m3u8 = m3u8.replace(/^\s+|\s+$/g, '');
     if (!m3u8 || typeof m3u8 !== 'string') { try { console.warn('no playable m3u8', item.file && item.file.m3u8); } catch (e) {} N.toast(N.t('noStream'), 4000); return P.close(); }
     setOsdText(item, i); buildBtns(item);
     var start = 0, info = item.info || {};
     if (P.resume && String(P.resume.file_id) === String(info.file_id)) start = Number(P.resume.time) || 0;
-    P.resume = null;
+    P.resume = null; P.pos = start; // last known good position: retry, quality change and progress use it
     var cv = N.ui.coverUrl(P.post) || N.ui.posterUrl(P.post), pp = $('player-poster');
     if (!cv) pp.removeAttribute('src'); else if (pp.getAttribute('src') !== cv) pp.src = cv;
     pl.classList.add('loading');
     P.be = hasAV() ? avBackend() : videoBackend();
-    P.spin(true); P.glyph(false);
+    P.spin(true); P.glyph(false); saver(false);
     clearTimeout(P.loadT);
     var be0 = P.be;
     P.loadT = setTimeout(function () { if (P.be === be0 && P.loading) P.onError('timeout'); }, 25000);
@@ -323,7 +359,7 @@
       P.loading = false; clearTimeout(P.loadT); pl.classList.remove('loading');
       var subs = availableSubs(item);
       var want = P.subLang; if (want !== 'off' && subs.indexOf(want) < 0) want = 'off';
-      P.setSub(want); P.showOsd();
+      applyAudio(); P.setSub(want); P.showOsd();
     }); } catch (e) { P.onError(String(e && e.message || e)); }
     clearInterval(P.hbTimer); P.hbTimer = setInterval(P.report, N.config.heartbeatMs);
     P.seekAcc = 0; clearTimeout(P.seekTimer); $('scrub').classList.remove('seeking', 'nudge'); pl.classList.remove('seeking');
@@ -331,14 +367,14 @@
   };
   P.close = function () {
     if (!P.open) return;
-    P.reportNow();
+    P.reportNow(); saver(true); P.hold = null;
     clearInterval(P.hbTimer); clearInterval(P.tickTimer); clearTimeout(P.osdTimer); clearTimeout(P.seekTimer); clearTimeout(P.loadT);
     if (P.be) P.be.stop();
-    P.be = null; P.loading = false;
+    P.be = null; P.loading = false; P.failed = false; subReq++;
     closePop(true); closePanel(true); P.hideUpNext(true); P.hideSkip();
     P.ctl = -1; dropFocus();
     P.open = false; $('player').classList.add('hidden'); document.body.classList.remove('playing');
-    $('player').classList.remove('osd-on', 'paused', 'panel', 'loading', 'seeking'); $('scrub').classList.remove('seeking', 'nudge'); P.seekAcc = 0; $('osd').classList.add('off');
+    $('player').classList.remove('osd-on', 'paused', 'failed', 'panel', 'loading', 'seeking'); $('scrub').classList.remove('seeking', 'nudge'); P.seekAcc = 0; $('osd').classList.add('off');
     P.subPrev = null; subText('');
     N.nav.popHandler(P.onKey);
     if (N.onPlayerClosed) N.onPlayerClosed();
@@ -346,7 +382,7 @@
   document.addEventListener('visibilitychange', function () {
     if (!P.open || !P.be) return;
     if (document.hidden) { P.reportNow(); P.be.suspend(); }
-    else { P.be.resume(P.paused); P.showOsd(); }
+    else if (!P.failed) { P.be.resume(P.paused); saver(P.paused); P.showOsd(); }
   });
   // raw backend detail -> a localized message (the detail itself never reaches the screen)
   function errKey(m) {
@@ -357,20 +393,49 @@
     if (/timeout|network/i.test(m)) return 'errNet';
     return 'playErr';
   }
-  P.onError = function (m) { try { console.warn('player error', m); } catch (e) {} P.loading = false; clearTimeout(P.loadT); $('player').classList.remove('loading'); N.toast(N.t(errKey(m)), 6000); P.spin(false); P.showOsd(); };
-  P.onEnded = function () { if (P.index + 1 < P.items.length) P.playIndex(P.index + 1); else P.close(); };
+  // a fixed quality that fails gets one automatic try with the adaptive stream; after that the player offers a retry
+  P.onError = function (m) {
+    if (!P.open || P.failed) return;
+    try { console.warn('player error', m); } catch (e) {}
+    var ms = (P.items[P.index].file || {}).m3u8, be = P.be, pl = $('player');
+    var alt = !P.autoFb && !isAutoEntry(P.curEntry) && ms instanceof Array && ms.some(function (e) { return isAutoEntry(e) && entryUrl(e); });
+    P.failed = true; P.loading = false; clearTimeout(P.loadT); clearTimeout(P.seekTimer); P.seekAcc = 0;
+    $('scrub').classList.remove('seeking', 'nudge'); pl.classList.remove('loading', 'seeking');
+    if (alt) {
+      P.autoFb = true; P.spin(true); N.toast(N.t('tryAuto'), 3000);
+      setTimeout(function () { if (P.open && P.be === be && P.failed) P.retry(); }, 0); // not inside the failing backend's own call
+      return;
+    }
+    P.spin(false); saver(true); P.hideSkip(); P.hideUpNext(true);
+    var box = $('player-err'); box.querySelector('.m').textContent = N.t(errKey(m)); box.querySelector('.h').textContent = N.t('errHint');
+    pl.classList.add('failed'); P.showOsd();
+  };
+  P.retry = function () { if (P.open) reloadAt(); };
+  // autoplay off: back to Details, where the button now offers the next episode
+  P.onEnded = function () {
+    var d = P.be.duration(); if (d > 0) P.pos = d;
+    markDone(); if (hasNext() && N.store.get('autoplay', true)) P.playIndex(P.index + 1); else P.close();
+  };
 
   /* ---------- progress reporting (observer) ---------- */
+  function markDone() {
+    if (P.marked) return; P.marked = true;
+    N.hist.setWatched(P.post.id, [P.items[P.index]], true);
+    if (!hasNext()) N.hist.caughtUp(P.post.id);
+  }
+  // never while loading or after a failure: the backend's time is 0 then, and would overwrite the saved position
   P.report = function () {
-    if (!P.be || !N.isLoggedIn()) return;
+    if (!P.be || P.loading || P.failed || !(P.pos > 1)) return;
+    N.hist.saveLast(P.post.id, P.items[P.index], P.pos, P.be.duration());
+    if (!N.isLoggedIn()) return;
     var item = P.items[P.index], info = item.info || {}, u = N.session.user || {};
     N.api.call('observer', {
       post_id: info.post_id || (P.post && P.post.id), file_id: info.file_id,
-      user_id: u.user_id || u.id || '', time: Math.floor(P.be.time()), duration: Math.floor(P.be.duration()),
+      user_id: u.user_id || u.id || '', time: Math.floor(P.pos), duration: Math.floor(P.be.duration()),
       token: (item.options && item.options.token) || ''
     }).catch(function () {});
   };
-  P.reportNow = function () { if (P.be && P.be.time() > 1) P.report(); };
+  P.reportNow = function () { P.report(); };
 
   /* ---------- scrubber / OSD ---------- */
   function setT(id, txt) { var e = $(id); if (e._t !== txt) { e._t = txt; e.textContent = txt; } }
@@ -384,17 +449,19 @@
   // seek delta in the bubble: the signed number is an LTR span ('+10'), the unit follows the UI language ('+10s' / '+10 ثانیه')
   function setDelta(n) {
     var e = $('bub-d'), key = N.lang + n; if (e._t === key) return; e._t = key;
-    var parts = N.tf('secs', { n: '\u0001' }).split('\u0001'), sp = el('span', '', (n > 0 ? '+' : '-') + Math.abs(n));
+    // a minute and more reads as a clock: '+12:30'
+    var big = Math.abs(n) >= 60, parts = big ? [] : N.tf('secs', { n: '\u0001' }).split('\u0001'), sp = el('span', '', (n > 0 ? '+' : '-') + (big ? N.fmtTime(Math.abs(n)) : Math.abs(n)));
     sp.dir = 'ltr'; e.innerHTML = ''; e.dir = N.isRtl() ? 'rtl' : 'ltr';
     if (parts[0]) e.appendChild(document.createTextNode(parts[0]));
     e.appendChild(sp);
     if (parts[1]) e.appendChild(document.createTextNode(parts[1]));
   }
   function clockNow() { var d = new Date(), h = d.getHours(), m = d.getMinutes(); return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; }
-  function tn(v) { if (typeof v === 'string' && v.indexOf(':') > 0) { var p = v.split(':'), r = 0; for (var i = 0; i < p.length; i++) r = r * 60 + (parseFloat(p[i]) || 0); return r; } return Number(v); }
+  var tn = N.hist.secs;
   P.tick = function () {
     if (!P.be) return;
-    var t = P.be.time(), d = P.be.duration(), tt = t;
+    var t = P.failed ? P.pos : P.be.time(), d = P.be.duration(), tt = t;
+    if (!P.loading && !P.failed && t > 1) { P.pos = t; if (N.hist.isDone(P.items[P.index], t, d)) markDone(); }
     renderSub(t);
     if (P.seekAcc && d) tt = Math.max(0, Math.min(d, t + P.seekAcc));
     var x = drawScrub(tt, d, P.be.buffered());
@@ -406,6 +473,7 @@
       var bb = $('scrub').querySelector('.bubble'), hw = bb.firstElementChild.offsetWidth / 2;
       bb.style.transform = 'translateX(' + Math.max(hw - 50, Math.min(SCRUB_W - hw + 50, x)).toFixed(1) + 'px)';
     }
+    if (P.failed) return;
     var o = (P.items[P.index] || {}).options || {}, show = null;
     var isS = tn(o.intro_end) > 0 && t >= tn(o.intro_start) && t < tn(o.intro_end) - 1;
     var isP = !isS && tn(o.previously_end) > 0 && t >= tn(o.previously_start) && t < tn(o.previously_end) - 1;
@@ -452,7 +520,8 @@
   // quiet: from the transport row (its play/pause glyph is the feedback, no centre pulse)
   P.togglePause = function (quiet) {
     if (!P.be) return;
-    P.paused = !P.paused;
+    if (P.failed) { P.retry(); return; }
+    P.paused = !P.paused; saver(P.paused);
     if (P.paused) P.be.pause(); else P.be.play();
     $('player').classList.toggle('paused', P.paused);
     syncPP();
@@ -461,17 +530,38 @@
   };
   // quiet: from the transport row: thumb + time only (the seek bubble would sit on the row, which stays visible)
   P.seekBy = function (sec, quiet) {
-    if (!P.be) return;
-    P.seekAcc += sec; clearTimeout(P.seekTimer);
+    if (!P.be || P.loading || P.failed) return;
+    // the target stays inside the file, so turning around at an end responds at once and a long hold never runs into the next episode
+    var t0 = P.be.time(), d0 = P.be.duration(); P.seekAcc = Math.round(Math.max(-t0, P.seekAcc + sec)); if (d0) P.seekAcc = Math.min(P.seekAcc, Math.max(0, Math.floor(d0 - 5 - t0)));
+    clearTimeout(P.seekTimer);
     if (quiet) $('scrub').classList.add('nudge'); else { $('scrub').classList.add('seeking'); $('player').classList.add('seeking'); }
-    P.showOsd(); P.tick();
+    P.showOsd(); P.tick(); armSeek();
+  };
+  // the jump happens 700 ms after the last press
+  function armSeek() {
+    clearTimeout(P.seekTimer);
     P.seekTimer = setTimeout(function () {
+      if (!P.be) return;
       var d = P.be.duration(), t = P.be.time() + P.seekAcc; P.seekAcc = 0;
       $('scrub').classList.remove('seeking', 'nudge'); $('player').classList.remove('seeking');
       if (d) t = Math.min(t, d - 2);
       P.be.seek(Math.max(0, t));
     }, 700);
-  };
+  }
+  // one press = `base` seconds. Held down, the step grows with time: 10 s, 30 s, 60 s, then 5 min (only in videos of an hour or
+  // more: a shorter one is crossed in seconds). Paced by the clock, not by the remote's own key-repeat rate.
+  var HOLD = [[2500, 10], [5000, 30], [8000, 60], [1e9, 300]];
+  function holdSeek(k, sign, base, quiet) {
+    var now = Date.now(), h = P.hold, i = 0, step;
+    if (!h || h.k !== k || now - h.last > 1000) { P.hold = { k: k, t0: now, last: now, at: now }; P.seekBy(sign * base, quiet); return; }
+    h.last = now;
+    while (now - h.t0 >= HOLD[i][0]) i++;
+    step = Math.max(base, HOLD[i][1]);
+    if (step > 60 && P.be && P.be.duration() > 0 && P.be.duration() < 3600) step = 60;
+    if (now - h.at < (step > 60 ? 500 : 250)) { if (P.seekAcc) { armSeek(); P.showOsd(); } return; }
+    h.at = now; P.seekBy(sign * step, quiet);
+  }
+  document.addEventListener('keyup', function () { P.hold = null; });
 
   /* ---------- up next ---------- */
   P.showUpNext = function () {
@@ -575,22 +665,22 @@
       head(N.t('audio'));
       [['default', 'chAuto'], ['6ch', 'ch6'], ['2ch', 'ch2']].forEach(function (c) {
         if (c[0] !== 'default' && !ce[c[0]]) return;
-        row(N.t(c[1]), ch === c[0], function () { if (c[0] === ch) return; P.chSel = c[0]; N.store.set('audioCh', c[0]); reloadAt(); });
+        row(N.t(c[1]), ch === c[0], function () { if (c[0] === ch) return; P.chSel = c[0]; saveCh(c[0]); reloadAt(); });
       });
       if (tracks.length > 1) {
         head(N.t('audioLang'));
         tracks.forEach(function (t, j) {
-          row(t.label, P.audioSel === null || P.audioSel === undefined ? j === 0 : P.audioSel === t.id, function () { P.audioSel = t.id; P.be.setAudio(t.id); });
+          row(t.label, P.audioSel === null || P.audioSel === undefined ? j === 0 : P.audioSel === t.id, function () { pickAudio(tracks, t, j); });
         });
       }
     } else {
       var m = (item.file && item.file.m3u8) || [], curAuto = isAutoEntry(P.curEntry);
       head(N.t('quality'));
-      row(N.t('qAuto'), curAuto, function () { if (!curAuto) { P.qSel = 'auto'; reloadAt(); } });
+      row(N.t('qAuto'), curAuto, function () { if (!curAuto) { P.qSel = 'auto'; P.autoFb = false; reloadAt(); } });
       m.forEach(function (e) {
         if (!e || !e.label || isAutoEntry(e) || !entryUrl(e)) return;
         var lb = String(e.label), on = P.curEntry === e;
-        row(lb, on, function () { if (!on) { P.qSel = lb; reloadAt(); } });
+        row(lb, on, function () { if (!on) { P.qSel = lb; P.autoFb = false; reloadAt(); } });
       });
     }
     // inline-end aligned with the button's inline-end: quality 90, audio 182, subtitles 274
@@ -610,7 +700,7 @@
     function lang(l, label) {
       var r = el('div', 'chk f fl' + (P.subLang === l ? ' sel' : ''));
       r.appendChild(N.ui.icon('check')); r.appendChild(N.ui.txt(el('span'), label));
-      r.onclick = function () { closePop(); N.store.set('sub', l); P.setSub(l); };
+      r.onclick = function () { closePop(); saveSub(l); P.setSub(l); };
       r.onfocus2 = previewOff; r.onnav = rowNav; pop.appendChild(r);
     }
     lang('off', N.t('subOff'));
@@ -656,7 +746,7 @@
   function reloadAt() {
     if (!P.be) return;
     var c = P.ctls[P.ctl], k = c && c._kind;
-    P.resume = { file_id: (P.items[P.index].info || {}).file_id, time: P.be.time() };
+    P.resume = { file_id: (P.items[P.index].info || {}).file_id, time: P.pos };
     P.playIndex(P.index);
     if (k && P.open) focusKind(k);
   }
@@ -690,10 +780,11 @@
     body.innerHTML = ''; P.epTiles = []; P.curTile = null;
     if (key === 'eps') {
       var tr = el('div', 'pp-track'), cur = P.items[P.index], season = String((cur.info && cur.info.season) || 1), tiles = P.epTiles;
+      var seen = N.hist.get(P.post.id).w || {};
       var frac = P.be && P.be.duration() ? P.be.time() / P.be.duration() : 0;
       P.items.forEach(function (it, i) {
         if (String((it.info && it.info.season) || 1) !== season) return;
-        var t = ui.epCard(it, i, P.post, { progress: i === P.index ? frac : 0 });
+        var t = ui.epCard(it, i, P.post, { progress: i === P.index ? frac : 0, watched: i !== P.index && !!seen[N.hist.epKey(it)] });
         t.onclick = function () { closePanel(); P.playIndex(i); };
         t.onfocus2 = function () { ui.slideTo(tr, ui.keepX(tr, t, 404, 1)); };
         t.onnav = function (dir) {
@@ -742,7 +833,7 @@
   // transport keys that work everywhere in the player (also over the popover / panel, where nav.js would drop them)
   function mediaKey(k) {
     if (k === K.PLAYPAUSE) P.togglePause();
-    else if (k === K.PLAY) { if (P.paused) P.togglePause(); }
+    else if (k === K.PLAY) { if (P.paused || P.failed) P.togglePause(); }
     else if (k === K.PAUSE) { if (!P.paused) P.togglePause(); }
     else if (k === K.STOP) P.close();
     else return false;
@@ -756,13 +847,13 @@
     if (P.ctl >= 0) { // controls row focused; other keys (media, FF/RW) fall through
       P.showOsd();
       if (k === K.LEFT || k === K.RIGHT) { ctlMove(k === K.LEFT ? 'left' : 'right'); return true; }
-      if (k === K.ENTER) { var c = P.ctls[P.ctl]; if (c._tp) c.onclick(); else openPop(c._kind); return true; }
+      if (k === K.ENTER) { var c = P.ctls[P.ctl]; if (c._kind === 'rw' || c._kind === 'ff') holdSeek(k, c._kind === 'ff' ? 1 : -1, 30, true); else if (c._tp) c.onclick(); else openPop(c._kind); return true; }
       // Up: to Skip / Up next above the row, else past the top hides the chrome; Back hides it too
       if (k === K.UP) { if (cardUp()) unfocusCtl(); else P.hideOsd(); return true; }
       if (back) { P.hideOsd(); return true; }
       if (k === K.DOWN) { P.ctl = -1; syncSkip(); openPanel(P.items.length > 1 ? 'eps' : 'info'); return true; }
     }
-    if (back && vis && !P.loading) { P.hideOsd(); return true; } // YouTube-style: Back hides the chrome first, a second Back exits
+    if (back && vis && !P.loading && !P.failed) { P.hideOsd(); return true; } // YouTube-style: Back hides the chrome first, a second Back exits
     if (back || k === K.STOP) { P.close(); return true; }
     P.showOsd();
     if (unState && $('upnext').classList.contains('show')) {
@@ -775,16 +866,16 @@
       if (k === K.LEFT || k === K.RIGHT) { unState.sel = unState.sel === 'play' ? 'cred' : 'play'; uSel(); return true; }
     }
     if (k === K.PLAYPAUSE) { P.togglePause(); return true; }
-    if (k === K.PLAY) { if (P.paused) P.togglePause(); return true; }
+    if (k === K.PLAY) { if (P.paused || P.failed) P.togglePause(); return true; }
     if (k === K.PAUSE) { if (!P.paused) P.togglePause(); return true; }
     if (k === K.ENTER) {
       if (P.skip) { doSkip(); return true; }
       P.togglePause(); return true;
     }
-    if (k === K.LEFT) { P.seekBy(-10); return true; }
-    if (k === K.RIGHT) { P.seekBy(10); return true; }
-    if (k === K.RW) { P.seekBy(-30); return true; }
-    if (k === K.FF) { P.seekBy(30); return true; }
+    if (k === K.LEFT) { holdSeek(k, -1, 10); return true; }
+    if (k === K.RIGHT) { holdSeek(k, 1, 10); return true; }
+    if (k === K.RW) { holdSeek(k, -1, 30); return true; }
+    if (k === K.FF) { holdSeek(k, 1, 30); return true; }
     // Skip / Up next holding focus with the chrome up: Up goes past the top (hides), Down steps to the row below it
     if (vis && cardUp() && (k === K.UP || k === K.DOWN)) { if (k === K.UP) P.hideOsd(); else focusKind('pp'); return true; }
     if (k === K.UP) { focusKind('pp'); return true; } // also from hidden: one press reaches Play/Pause

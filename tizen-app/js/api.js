@@ -78,6 +78,7 @@
       list.concat(C.fallbackHosts).forEach(function (h) { if (!seen[h.host]) { seen[h.host] = 1; hosts.push(h.host); } });
       var cached = N.store.get('host', null);
       if (cached && !seen[cached]) hosts.unshift(cached);
+      api.hosts = hosts;
       var saved = N.store.get('apiKey', null), keys = saved ? [saved] : [];
       C.apiKeys.forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); });
       function tryKey(ki) {
@@ -94,10 +95,29 @@
     });
   };
 
+  // The host stopped answering mid-session: probe all known hosts again (one probe at a time, at most every 30 s).
+  // Resolves true when another host took over.
+  var foP = null, foT = 0;
+  function failover() {
+    if (foP) return foP;
+    if (!api.hosts || Date.now() - foT < 30000) return Promise.resolve(false);
+    foT = Date.now(); var old = api.host;
+    foP = probe(api.hosts, api.key).then(function (r) { api.host = r.host; N.store.set('host', r.host); return r.host !== old; }, function () { return false; })
+      .then(function (ok) { foP = null; return ok; });
+    return foP;
+  }
+  // only plain reads are repeated on the new host (user_list 'add' is a toggle: sending it twice would undo it)
+  function repeatable(name, params) { return /^(user|single|stream|home_stream|continue_watching|user_mylist|search|archive|menu)$/.test(name) || (name === 'user_list' && params && params.action === 'list'); }
+
   // Generic action. Resolves with envelope; rejects on network errors.
   api.call = function (name, params) {
     var token = N.session ? N.session.token : '';
-    return api.raw(api.host, api.key, name, params, token).then(function (j) {
+    return api.raw(api.host, api.key, name, params, token).catch(function (e) {
+      return failover().then(function (moved) {
+        if (moved && repeatable(name, params)) return api.raw(api.host, api.key, name, params, token);
+        throw e;
+      });
+    }).then(function (j) {
       if (j && !j.success) guard(j);
       if (token && j && !j.success && isDenied(j)) checkSession(token, name);
       return j;

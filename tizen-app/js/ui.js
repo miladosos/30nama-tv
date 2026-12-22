@@ -107,11 +107,12 @@
     return (GENERIC_EP_EN.test(t) || GENERIC_EP_FA.test(t)) ? '' : t;
   };
   // k-ep card (tvOS episode tile): cover art + dim/gradient/numeral overlays, caption '.ce' (Episode N · duration) + '.ct' (real name, hidden when empty).
-  // o: {progress: 0..1}. Returns the focusable .card (c._src is the cover; load with ui.load).
+  // o: {progress: 0..1, watched}. Returns the focusable .card (c._src is the cover; load with ui.load).
   ui.epCard = function (it, idx, post, o) {
     o = o || {}; var i = (it && it.info) || {}, n = i.episode || (idx + 1), ov = [];
     ov.push(el('div', 'dim')); ov.push(el('div', 'grad')); ov.push(el('div', 'en tab', String(n)));
     if (o.progress > 0) { var pb = el('div', 'prog'), pi = el('i'); pi.style.transform = 'scaleX(' + Math.min(1, o.progress) + ')'; pb.appendChild(pi); ov.push(pb); }
+    if (o.watched) { var wd = el('div', 'wd'); wd.appendChild(ui.icon('check')); ov.push(wd); }
     var c = ui.card(post, 'ep', { cap: false, overlays: ov }), ph = c._art.querySelector('.ph');
     if (ph) c._art.removeChild(ph);
     c._src = ui.coverUrl(post) || c._src;

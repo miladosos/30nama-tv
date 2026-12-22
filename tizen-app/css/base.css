@@ -123,6 +123,8 @@ html[dir=rtl] .card .prog i{transform-origin:right}
 .k-ep .dim{position:absolute;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.35)}
 .k-ep .grad{position:absolute;left:0;top:0;right:0;bottom:0;background:linear-gradient(to top,rgba(0,0,0,.7),rgba(0,0,0,0) 55%)}
 .k-ep .en{position:absolute;bottom:16px;inset-inline-start:20px;font-size:57px;font-weight:700;line-height:1.1;color:rgba(255,255,255,.92)}
+.k-ep .wd{position:absolute;top:14px;inset-inline-end:14px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.92);color:#000;display:flex;align-items:center;justify-content:center}
+.k-ep .wd .ico{width:26px;height:26px;stroke-width:2.4}
 .k-ep .prog{height:5px;border-radius:3px}
 .k-ep .ce{font-size:23px;line-height:34px;font-weight:600;color:var(--label-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .k-ep .ce .dot-s{margin:0 8px}

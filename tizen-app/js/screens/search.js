@@ -29,6 +29,7 @@
     var hid = el('input'); hid.type = 'text'; hid.setAttribute('autocomplete', 'off'); hid.style.cssText = 'position:absolute;left:-2000px;top:0;width:10px;height:10px';
     root.appendChild(hid);
 
+    var more = null; // {q, page, pages, my, busy}: the query whose further pages can still be loaded
     // keys sit at absolute logical x (from the keyboard's own start edge) so up/down can pick the nearest key by centre
     function key(label, x, y, w, cls, fn2) {
       var k = el('button', 'key f fl' + (cls ? ' ' + cls : ''));
@@ -114,6 +115,24 @@
         return kMem || keys[0]; // first column, towards the start edge: back to the keyboard
       };
     }
+    function addCell(p) {
+      var i = cells.length, cell = ui.cell(p), c = cell.card;
+      c.onclick = function () { N.go('details', { id: p.id }); };
+      c.onfocus2 = function () { cLast = i; loadAround(i); if (Math.floor(i / COLS) >= Math.ceil(cells.length / COLS) - 2) loadMore(); };
+      c.onnav = cellNav(i);
+      cells.push(cell); rg.appendChild(cell);
+    }
+    // next page of results, when focus gets within two rows of the end
+    function loadMore() {
+      var m = more; if (!m || m.busy || m.page >= m.pages) return; m.busy = true;
+      N.api.get('search', { query: m.q, streamonly: 'true', page: m.page + 1 }).then(function (r) {
+        if (dead || more !== m || m.my !== seq) return;
+        m.page++; m.busy = false;
+        var have = {}; cells.forEach(function (c) { have[c.card._post.id] = 1; });
+        sc.extractPosts(r).forEach(function (p) { if (!have[p.id]) { have[p.id] = 1; addCell(p); } });
+        loadAround(cLast);
+      }).catch(function () { m.busy = false; });
+    }
     function show(posts, header, msg) {
       clearTimeout(swT); rg.classList.add('sw');
       swT = setTimeout(function () {
@@ -121,17 +140,11 @@
         var inGrid = N.nav.cur && rg.contains(N.nav.cur);
         rg.innerHTML = ''; cells = []; cLast = 0; res._ty = null; res.style.transform = '';
         rh.className = 'rh' + (msg ? ' nores' : ''); rh.innerHTML = ''; rh.appendChild(ui.txt(el('span'), msg || header));
-        posts.forEach(function (p, i) {
-          var cell = ui.cell(p), c = cell.card;
-          c.onclick = function () { N.go('details', { id: p.id }); };
-          c.onfocus2 = function () { cLast = i; loadAround(i); };
-          c.onnav = cellNav(i);
-          cells.push(cell); rg.appendChild(cell);
-        });
+        posts.forEach(addCell); if (more) more.busy = false;
         for (var k = 0; k < Math.min(cells.length, 3 * COLS); k++) ui.load(cells[k].card);
         rg.classList.remove('sw');
         if (wantIdx >= 0) {
-          var w = cells[wantIdx]; wantIdx = -1;
+          var w = cells[Math.min(wantIdx, cells.length - 1)]; wantIdx = -1; // a card from a later page: the last loaded one
           if (w) { sc.instant(root, function () { N.nav.focus(w.card); }); return; }
         }
         if (inGrid || !N.nav.cur) N.nav.focus(kMem || keys[0], true);
@@ -146,17 +159,18 @@
       }).catch(function () { if (!dead && my === seq) show([], '', msg || N.t('error')); });
     }
     function run() {
-      var qq = norm(q), my = ++seq;
+      var qq = norm(q), my = ++seq, used = qq; more = null;
       if (qq.length < 3) { popular(''); return; } // the API rejects queries shorter than 3 letters
       function get(s) { return N.api.get('search', { query: s, streamonly: 'true', page: 1 }); }
       get(qq).then(function (r) {
         if (dead || my !== seq) return null;
-        if ((!r || !r.posts || !r.posts.length) && qq.indexOf(ZWNJ) >= 0) return get(qq.replace(/‌/g, ' '));
+        if ((!r || !r.posts || !r.posts.length) && qq.indexOf(ZWNJ) >= 0) return get(used = qq.replace(/‌/g, ' '));
         return r;
       }).then(function (r) {
         if (!r || dead || my !== seq) return;
         var ps = sc.extractPosts(r);
         if (!ps.length) { popular(N.tf('nothingFor', { q: '⁨' + qq + '⁩' })); return; }
+        more = { q: used, page: 1, pages: +r.pages || 1, my: my, busy: true }; // released once its first page is on screen
         show(ps, N.t('topResults'), '');
       }).catch(function () { if (!dead && my === seq) popular(N.t('error')); });
     }

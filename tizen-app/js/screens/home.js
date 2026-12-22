@@ -4,6 +4,25 @@
   var extractPosts = sc.extractPosts, errorView = sc.errorView, instant = sc.instant, skeletonHome = sc.skeletonHome;
   // watchlist row posts survive Home rebuilds (so Back restores focus into it synchronously); sig = user_mylist watchlist ids, tok = session
   var wlCache = null;
+  // "New episodes for you": watchlist series with an episode added in the last 7 days. Only `single` carries the update dates, so each
+  // series is looked up once per 3 h (n30.epUpd), 3 at a time and at most 30 series; {tok, sig, t, posts} is reused for 30 min.
+  var neCache = null, NE_DAYS = 7 * 864e5, NE_MAX = 30;
+  function neFilter(posts) {
+    return posts.filter(function (p) { var c = N.hist.get(p.id).c || 0; return Date.now() - p._ne < NE_DAYS && !(c > p._ne); }); // gone once the newest episode is watched
+  }
+  function neFetch(series) {
+    var memo = N.store.get('epUpd', {}) || {}, now = Date.now(), out = {}, i = 0, k;
+    for (k in memo) if (memo.hasOwnProperty(k) && now - memo[k].t < 108e5) out[k] = memo[k];
+    var todo = series.filter(function (p) { return !out[p.id]; });
+    function next() {
+      var p = todo[i++]; if (!p) return Promise.resolve();
+      return N.api.get('single', { post_id: p.id }).then(function (s) { out[p.id] = { t: Date.now(), u: N.hist.lastEpisodeAt(s) }; }).catch(function () {}).then(next);
+    }
+    return Promise.all([next(), next(), next()]).then(function () {
+      N.store.set('epUpd', out);
+      return series.filter(function (p) { p._ne = (out[p.id] && out[p.id].u) || 0; return now - p._ne < NE_DAYS; }).sort(function (a, b) { return b._ne - a._ne; });
+    });
+  }
 
   /* ================= Home ================= */
   S.home = function (root, params, restore) {
@@ -34,6 +53,7 @@
       if (cwOk) for (var ck in N.cwData) if (N.cwData.hasOwnProperty(ck)) delete N.cwData[ck]; // fresh list: drop entries that left Continue Watching
       cwPosts.forEach(function (p) { cwIds[p.id] = true; N.cwData[p.id] = p.data || {}; });
       if (cwPosts.length) defs.push({ key: 'cw', kind: 'cw', title: N.t('continueWatching'), posts: cwPosts });
+      if (logged && neCache && neCache.tok === wlTok()) { var ne0 = neFilter(neCache.posts); if (ne0.length) defs.push({ key: 'ne', kind: 'poster', title: N.t('newEpisodes'), posts: ne0 }); }
       if (logged && wlCache && wlCache.tok === wlTok() && wlCache.posts.length) defs.push({ key: 'wl', kind: 'poster', title: N.t('watchlist'), posts: wlCache.posts.slice() });
       ['suggested', 'new_releases', 'top_10', 'movies', 'series', 'anime'].forEach(function (k) {
         var ps = h[k] && h[k].posts; if (!ps || !ps.length) return;
@@ -176,7 +196,7 @@
             r = tmRows[x[0]] = makeRow(d); r.n = items.length;
             // after cw/wl, keeping trend < fresh < pop order
             var order = { tm_trend: 0, tm_fresh: 1, tm_pop: 2 }, at = 0;
-            while (at < defs.length && (defs[at].key === 'cw' || defs[at].key === 'wl' || (order[defs[at].key] !== undefined && order[defs[at].key] < order[d.key]))) at++;
+            while (at < defs.length && (defs[at].key === 'cw' || defs[at].key === 'ne' || defs[at].key === 'wl' || (order[defs[at].key] !== undefined && order[defs[at].key] < order[d.key]))) at++;
             insertRowAt(r, at);
           } else {
             var seen = {}; r.d.posts.forEach(function (p) { seen[p.id] = 1; });
@@ -201,13 +221,37 @@
           wlCache = { tok: tok, sig: sig, posts: (res.posts || []).slice(0, 24) };
           setWlRow(wlCache.posts);
         });
-      }).catch(function () {});
+      }).then(refreshNe).catch(function () {});
     }
     function setWlRow(posts) {
       var k = keyIndex('wl');
       if (k >= 0) { if (st.mode === 'browse' && st.row === k) return; removeRowAt(k); }
       if (!posts.length) return;
-      insertRowAt(makeRow({ key: 'wl', kind: 'poster', title: N.t('watchlist'), posts: posts.slice() }), keyIndex('cw') + 1);
+      insertRowAt(makeRow({ key: 'wl', kind: 'poster', title: N.t('watchlist'), posts: posts.slice() }), Math.max(keyIndex('cw'), keyIndex('ne')) + 1);
+    }
+    // runs after the watchlist row, in the background
+    function refreshNe() {
+      var tok = wlTok(), sig = ((N.lists.arr && N.lists.arr.watchlist) || []).join(',');
+      if (dead || !sig || (neCache && neCache.tok === tok && neCache.sig === sig && Date.now() - neCache.t < 18e5)) return;
+      var series = [];
+      function page(n) {
+        return N.lists.listPosts('watchlist', n).then(function (r) {
+          (r.posts || []).forEach(function (p) { if (p.options && p.options.is_series) series.push(p); });
+          return n < Math.min(r.pages || 1, 4) && !dead ? page(n + 1) : null;
+        });
+      }
+      page(1).then(function () {
+        if (dead) return null;
+        function ended(p) { return p.air && p.air.air_status === 'Ended' ? 1 : 0; } // running series first when there are more than NE_MAX
+        return neFetch(series.filter(function (p) { return !ended(p); }).concat(series.filter(ended)).slice(0, NE_MAX));
+      }).then(function (posts) {
+        if (!posts) return;
+        neCache = { tok: tok, sig: sig, t: Date.now(), posts: posts };
+        if (dead) return;
+        var k = keyIndex('ne'), list = neFilter(posts);
+        if (k >= 0) { if (st.mode === 'browse' && st.row === k) return; removeRowAt(k); }
+        if (list.length) insertRowAt(makeRow({ key: 'ne', kind: 'poster', title: N.t('newEpisodes'), posts: list }), keyIndex('cw') + 1);
+      }).catch(function () {});
     }
     function wlIcon() {
       if (!wlBtn) return; var p = heroes[heroIdx];

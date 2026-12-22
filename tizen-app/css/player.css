@@ -62,6 +62,11 @@ html[dir=rtl] #scrub .bubble>div{direction:rtl}
 #pglyph .ico{width:48px;height:48px}
 #pglyph.pulse{animation:glyph 700ms var(--e-fade) forwards}
 @keyframes glyph{0%{opacity:0;transform:scale(.9)}30%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+/* stream failed, also after the automatic-quality fallback: message + "OK to try again" */
+#player-err{position:absolute;left:0;top:0;width:1920px;height:1080px;padding:430px 460px 0;box-sizing:border-box;background:rgba(0,0,0,.78);text-align:center;z-index:3;opacity:0;pointer-events:none}
+#player.failed #player-err{opacity:1}
+#player-err .m{font-size:38px;line-height:56px;font-weight:700}
+#player-err .h{margin-top:12px;font-size:27px;line-height:42px;color:var(--label-2)}
 #player-spin{position:absolute;left:928px;top:508px;width:64px;height:64px;border-radius:50%;border:5px solid rgba(255,255,255,.2);border-top-color:#fff;z-index:9;animation:spin 900ms linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 

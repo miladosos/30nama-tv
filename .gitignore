@@ -12,6 +12,7 @@ build/
 dist/
 
 # tooling
+bin/
 node_modules/
 tools-video/node_modules/
 tools-video/ffmpeg*

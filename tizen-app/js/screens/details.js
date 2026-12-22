@@ -64,12 +64,27 @@
         var ai = a.info || {}, bi = b.info || {};
         return ((+ai.season || 0) - (+bi.season || 0)) || ((+ai.episode || 0) - (+bi.episode || 0));
       });
-      var resume = st && st.continue_watching && st.continue_watching.file_id ? st.continue_watching : null;
+      var shownAt = Date.now(), resume = null, startIdx = 0, isNext = false; // set by pickStart
       var po = post.options || {}, isSeries = !!po.is_series, info = post.info || {}, air = post.air || {}, nextD = nextDay(air.next_episode_date);
       var tmOn = N.tmdb.enabled(), dpage = el('div', 'd-page'), col = el('div', 'det-col'), dsecs = el('div', 'd-secs');
       if (tmOn) root.classList.add('tm');
-      var startIdx = 0;
-      if (resume) items.forEach(function (it, i) { if (it.info && String(it.info.file_id) === String(resume.file_id)) startIdx = i; });
+      // where Play starts. The position this TV saved in the last 10 minutes wins over the server's (which lags); a finished
+      // episode moves on to the next one, a finished film or last episode starts over.
+      function pickStart() {
+        var h = N.hist.get(post.id), l = h.l, sv = st && st.continue_watching, c = null, at = -1, i;
+        if (l && (l.at > shownAt || Date.now() - l.at < 6e5)) c = { file_id: l.f, time: l.t, duration: l.d, k: l.k };
+        else if (sv && sv.file_id) c = { file_id: sv.file_id, time: sv.time, duration: sv.duration };
+        resume = null; startIdx = 0; isNext = false;
+        if (c) for (i = 0; i < items.length; i++) if (items[i].info && (String(items[i].info.file_id) === String(c.file_id) || (c.k && isSeries && c.k === N.hist.epKey(items[i])))) at = i;
+        if (at >= 0) {
+          startIdx = at; resume = { file_id: items[at].info.file_id, time: c.time, duration: c.duration };
+          if (N.hist.isDone(items[at], +c.time || 0, +c.duration || 0)) { resume = null; if (items[at + 1]) { startIdx = at + 1; isNext = true; } }
+        } else if (isSeries && h.w) { // no position: carry on after the last watched episode
+          for (i = 0; i < items.length; i++) if (h.w[N.hist.epKey(items[i])]) at = i;
+          if (at >= 0 && items[at + 1]) { startIdx = at + 1; isNext = true; }
+        }
+      }
+      pickStart();
       function play(i, withResume) { lastFocus = N.nav.cur; N.player.start(post, items, i, withResume ? resume : null); }
       function resumeInfo() {
         var t = +(resume && resume.time) || 0, d = +(resume && resume.duration) || 0;
@@ -97,9 +112,9 @@
       var btns = el('div', 'd-btns'), playB, rsB = null, wlB = null, wlBusy = false; col.appendChild(btns);
       function noStream() { N.toast(N.isLoggedIn() ? N.t('noStream') : N.t('playLogin'), 3500); }
       if (!items.length) playB = ui.btn(N.t('play'), noStream, '', 'play');
-      else playB = ui.btn(N.t(resume ? 'resume' : 'play'), function () { play(startIdx, true); }, '', 'play');
+      else playB = ui.btn('', function () { play(startIdx, true); }, '', 'play');
       btns.appendChild(playB);
-      if (resume && items.length) { rsB = ui.circle('restart', function () { play(startIdx, false); }); btns.appendChild(rsB); }
+      if (items.length) rsB = ui.circle('restart', function () { play(startIdx, false); }); // in the row only while there is something to resume (paintStart)
       if (N.isLoggedIn()) {
         wlB = ui.circle(N.lists.has('watchlist', post.id) ? 'check' : 'plus', function () {
           if (wlBusy) return; wlBusy = true; // user_list add is a server-side toggle: never fire twice
@@ -110,12 +125,22 @@
         btns.appendChild(wlB);
         N.lists.load().then(function () { if (!dead && !wlBusy) ui.setIcon(wlB.firstChild, N.lists.has('watchlist', post.id) ? 'check' : 'plus'); }, function () {});
       }
-      if (ri.frac > 0) { var bar = el('div', 'bar'), bi = el('i'); bi.style.transform = 'scaleX(' + Math.min(1, ri.frac) + ')'; bar.appendChild(bi); playB.appendChild(bar); }
       // resume caption: [S/E] · [N min left], composed from spans + i.dot-s (a literal '·' next to digits reads as a Persian zero)
-      var rparts = [], i0 = (items[startIdx] && items[startIdx].info) || {};
-      if (resume && items.length) { if (isSeries) rparts.push(N.fmt.ep(i0.season || 1, i0.episode || startIdx + 1)); if (ri.left) rparts.push(N.tf('minLeftN', { n: ri.left })); }
-      else if (isSeries && items.length) { var f0 = items[0].info || {}; rparts.push(N.fmt.ep(f0.season || 1, f0.episode || 1)); }
-      if (rparts.length) col.appendChild(ui.dots(el('div', 'd-resume'), rparts));
+      var resE = el('div', 'd-resume'), barE = null; col.appendChild(resE);
+      // Play/Resume/Next episode label, progress bar, Start Over and the caption, from the current pickStart()
+      function paintStart() {
+        if (!items.length) { resE.style.display = 'none'; return; }
+        ri = resume ? resumeInfo() : { left: 0, frac: 0 };
+        playB.querySelector('span').textContent = N.t(resume ? 'resume' : isNext ? 'nextEpisode' : 'play');
+        if (resume && !rsB.parentNode) btns.insertBefore(rsB, playB.nextSibling); else if (!resume && rsB.parentNode) btns.removeChild(rsB);
+        if (barE) { playB.removeChild(barE); barE = null; }
+        if (ri.frac > 0) { barE = el('div', 'bar'); var bi = el('i'); bi.style.transform = 'scaleX(' + Math.min(1, ri.frac) + ')'; barE.appendChild(bi); playB.appendChild(barE); }
+        var rparts = [], i0 = items[startIdx].info || {};
+        if (isSeries) rparts.push(N.fmt.ep(i0.season || 1, i0.episode || startIdx + 1));
+        if (ri.left) rparts.push(N.tf('minLeftN', { n: ri.left }));
+        resE.innerHTML = ''; ui.dots(resE, rparts); resE.style.display = rparts.length ? '' : 'none';
+      }
+      paintStart();
       var plotEl = ui.txt(el('div', 'd-plot'), N.plot(post)); col.appendChild(plotEl);
       dpage.appendChild(col); dpage.appendChild(dsecs); root.appendChild(dpage);
 
@@ -174,11 +199,12 @@
       function loadNear(tiles, i) { for (var k = Math.max(0, i - 6); k < Math.min(tiles.length, i + 9); k++) ui.load(tiles[k]); }
       // the only place that sets epsE.cs / epsE.mem
       function buildSeason(s) {
-        track.innerHTML = ''; var tiles = [], at = -1;
+        track.innerHTML = ''; var tiles = [], at = -1, seen = N.hist.get(post.id).w || {};
         map[s].forEach(function (idx) {
           var it = items[idx], isRes = resume && it.info && String(it.info.file_id) === String(resume.file_id);
-          var t = ui.epCard(it, idx, post, { progress: isRes ? ri.frac : 0 }), ti = tiles.length;
+          var t = ui.epCard(it, idx, post, { progress: isRes ? ri.frac : 0, watched: !isRes && !!seen[N.hist.epKey(it)] }), ti = tiles.length;
           t.onclick = function () { play(idx, true); };
+          t._lp = function () { epMenu(idx, ti); };
           t.onfocus2 = function () { epMem[curS] = ti; epsE.mem = ti; ui.slideTo(track, ui.keepX(track, t, 404, 1.1)); loadNear(tiles, ti); focusSection(epsE); };
           if (idx === startIdx) at = ti;
           t._idx = idx; track.appendChild(t); tiles.push(t);
@@ -189,6 +215,17 @@
         if (tiles[epsE.mem]) ui.slideTo(track, ui.keepX(track, tiles[epsE.mem], 404, 1.1));
         void track.offsetWidth; track.style.transition = '';
         loadNear(tiles, epsE.mem);
+      }
+      // hold OK on an episode: watched marks
+      function epMenu(idx, ti) {
+        var on = !!(N.hist.get(post.id).w || {})[N.hist.epKey(items[idx])], inf = items[idx].info || {}, list = [];
+        function set(its, v) {
+          N.hist.setWatched(post.id, its, v); if (v && idx === items.length - 1) N.hist.caughtUp(post.id);
+          pickStart(); paintStart(); epMem[curS] = ti; buildSeason(curS); N.nav.focus(epsE.cs[ti], true);
+        }
+        list.push({ label: N.t(on ? 'markUnwatched' : 'markWatched'), icon: on ? 'x' : 'check', fn: function () { set([items[idx]], !on); } });
+        if (idx > 0) list.push({ label: N.t('markUpTo'), icon: 'check', fn: function () { set(items.slice(0, idx + 1), true); } });
+        N.menu({ title: N.fmt.ep(inf.season || 1, inf.episode || idx + 1), items: list });
       }
       function showSeason(s, now) {
         if (s === curS) return; curS = s;
@@ -366,9 +403,21 @@
         }
       }
       if (tmOn) N.tmdb.details(post).then(function (d) { if (!dead && d) paintTmdb(d); }).catch(function () {});
-      current.onPlayerClosed = function () { var t = lastFocus && lastFocus.offsetWidth > 0 ? lastFocus : playB; N.nav.focus(t, true); };
+      // back from the player: show the new position; focus returns to the button it left, or to the episode that was playing
+      current.onPlayerClosed = function () {
+        var onEp = !!epsE && epsE.cs.indexOf(lastFocus) >= 0, pi = N.player.index, inf = (items[pi] && items[pi].info) || {}, s = inf.season || 1;
+        pickStart(); paintStart();
+        if (epsE) {
+          clearTimeout(swT); swT = null; wrap.classList.remove('sw');
+          if (map[s] && map[s].indexOf(pi) >= 0) { epMem[s] = map[s].indexOf(pi); curS = null; tabsE.mem = seasons.indexOf(s); showSeason(s, true); }
+          else buildSeason(curS);
+        }
+        var t = onEp ? epsE.cs[epsE.mem] : lastFocus;
+        N.nav.focus(t && t.offsetWidth > 0 ? t : playB, true);
+      };
       N.nav.focus(playB, true);
       if (params.autoplay) {
+        params.autoplay = 0; // once: coming Back to this page must not start the video again
         if (items.length) play(startIdx, true); else noStream();
       }
     }
