@@ -13,7 +13,8 @@ An unofficial 30nama.com client for Samsung Tizen TVs, designed after the Apple 
 - Sign in by scanning a QR code with your phone (login required)
 - Continue Watching with real progress, plus an In Progress section where you can remove items
 - Watchlist row and My List
-- Series pages: cover and description first, then Down to an episode list with progress and watched marks, or a number grid for long seasons
+- Series pages: cover and description first, then Down to an episode list with progress and watched marks, or a number grid for long seasons, with cast and information beside it
+- Choose an actor, or type their name in Search, to see all their titles
 - Player: -30s / play-pause / +30s / next episode, quality and audio (original, 5.1, stereo) menus, episodes panel
 - Hold Left/Right (or rewind/fast-forward) to seek faster: 10 s steps, then 30 s, 60 s and 5 min
 - Watched marks on episodes (hold OK on an episode to change them); Play moves on to the next episode when one is finished

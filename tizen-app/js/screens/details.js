@@ -1,5 +1,6 @@
 /* Details screen (tvOS product page): title block, buttons, resume caption, plot. Below the fold: a full screen of episodes for a series
-   (season tabs + list, or number grid for a long season), cast, information grid. */
+   (season tabs + list, or number grid for a long season, with cast and information beside it);
+   for a film the cast row and the information grid. */
 (function () {
   var S = N.screens = N.screens || {}, el = N.el, ui = N.ui, sc = N.sc;
   var errorView = sc.errorView;
@@ -41,7 +42,7 @@
   var GRID_MIN = 30, GRID_N = 50, GRID_COLS = 10, ROW = 141, LIST_H = 828, EPS_Y = 882; // EPS_Y: page y of the episodes screen (.sec-eps)
 
   /* ================= Details ================= */
-  S.details = function (root, params) {
+  S.details = function (root, params, restore) {
     var dead = false, lastFocus = null, swT = null;
     root.classList.add('det');
     N.stage.details(true); N.stage.dim(0);
@@ -149,7 +150,7 @@
       dpage.appendChild(col); dpage.appendChild(dsecs); root.appendChild(dpage);
 
       /* ---------- below the fold: entries {key, el, cs, mem, tr, w, s} ---------- */
-      var xRows = [], xOn = false, lastTop = playB; // lastTop: the control Up from the cast returns to
+      var xRows = [], xOn = false, castCs = [], castMem = 0; // castCs: a series' cast (in .ep-side)
       function setTy(ty) { dpage._ty = ty; dpage.style.transform = ty ? 'translateY(' + ty + 'px)' : ''; }
       function maxTy() { return Math.min(0, -(dsecs.offsetTop + dsecs.offsetHeight + 60 - 1080)); }
       function setX(on) {
@@ -168,10 +169,7 @@
         var top = ui.topIn(r.el, dpage); setTy(Math.max(maxTy(), -(top - 150)));
         for (var k = 0; k < xRows.length; k++) xRows[k].el.classList.toggle('cur', xRows[k].el === r.el);
       }
-      function focusEps(c) {
-        setX(true); root.classList.add('eps'); setTy(-EPS_Y); lastTop = c;
-        for (var k = 0; k < xRows.length; k++) xRows[k].el.classList.remove('cur');
-      }
+      function focusEps() { setX(true); root.classList.add('eps'); setTy(-EPS_Y); }
       // info mode (no cast row): the grid rises over the cover, so dim it like the xs state
       function infoMode(on, keep) { root.classList.toggle('info', on); if (!keep) { setTy(on ? maxTy() : 0); N.stage.dim(on ? 0.8 : 0); } }
       var infoEl = el('div', 'sec d-info');
@@ -190,7 +188,7 @@
       }
 
       /* series: a screen of its own below the title block. Summary column (.ep-side), season tabs + episodes. A group is one tab: a season, or 50 episodes of a long one */
-      var groups = [], curG = -1, epMem = [], tabs = [], eps = [], secE = null, tabTr = null, track = null, wrap = null, nowE = null, sideN = null;
+      var groups = [], curG = -1, epMem = [], tabs = [], eps = [], secE = null, tabTr = null, track = null, wrap = null, nowE = null, side = null, sideN = null;
       function epNo(i) { return (items[i].info && items[i].info.episode) || i + 1; }
       function groupOf(i) { for (var g = 0; g < groups.length; g++) if (groups[g].ix.indexOf(i) >= 0) return g; return 0; }
       if (ser) {
@@ -203,20 +201,16 @@
             groups.push({ ix: ix, grid: grid, all: all, label: !grid ? N.t('season') + ' ' + s : seasons.length > 1 ? N.tf('seasonRange', { s: s, r: rg }) : rg });
           }
         });
-        secE = el('div', 'sec-eps'); var side = el('div', 'ep-side'), box = el('div', 'ep-box'), tabW = el('div', 'tabs-w'); tabTr = el('div', 'tabs'); tabW.appendChild(tabTr);
+        secE = el('div', 'sec-eps'); side = el('div', 'ep-side'); var box = el('div', 'ep-box'), tabW = el('div', 'tabs-w'); tabTr = el('div', 'tabs'); tabW.appendChild(tabTr);
         wrap = el('div', 'eps-w'); track = el('div', 'eps'); wrap.appendChild(track); nowE = el('div', 'ep-now');
         box.appendChild(tabW); box.appendChild(wrap); box.appendChild(nowE);
         side.appendChild(ui.txt(el('div', 'd-title t1'), N.title(post)));
         sideN = el('div', 'ep-n'); side.appendChild(sideN);
         side.appendChild(ui.txt(el('div', 'd-plot'), N.plot(post)));
-        if (post.cast && post.cast.length) {
-          side.appendChild(el('div', 'd-cast-h', N.t('cast')));
-          side.appendChild(ui.txt(el('div', 'd-cast'), post.cast.slice(0, 4).map(function (c) { return c.name; }).join(', ')));
-        }
         secE.appendChild(side); secE.appendChild(box); dpage.appendChild(secE);
         groups.forEach(function (G, g) {
           var t = ui.pill(G.label, function () { flush(); N.nav.focus(curEp(), true); }, false);
-          t.onfocus2 = function () { focusEps(t); showGroup(g); };
+          t.onfocus2 = function () { focusEps(); showGroup(g); };
           tabTr.appendChild(t); tabs.push(t);
         });
         secE.onnav = epNav;
@@ -269,7 +263,7 @@
           c.onclick = function () { play(idx, true); };
           c._lp = function () { epMenu(idx, ti); };
           c.onfocus2 = function () {
-            focusEps(c); epMem[g] = ti;
+            focusEps(); epMem[g] = ti;
             if (G.grid) paintNow(idx); else scrollEps(Math.max(ti * ROW + ROW - 18 - LIST_H, Math.min(track._y, ti * ROW)));
           };
           track.appendChild(c); eps.push(c);
@@ -306,30 +300,41 @@
       function epNav(dir, cur) {
         var h = (dir === 'left' || dir === 'right') ? ui.step(dir) : 0, i = tabs.indexOf(cur), cols, last;
         if (i >= 0) {
-          if (h) { if (i + h < 0) N.rail.enter(); return tabs[i + h] || true; }
+          if (h) return i + h < 0 ? toSide() : tabs[i + h] || true;
           if (dir === 'down') { flush(); return curEp(); }
           return playB;
         }
         i = eps.indexOf(cur); if (i < 0) return false;
         cols = groups[curG].grid ? GRID_COLS : 1; last = eps.length - 1;
-        if (h) { if (i % cols + h < 0) { N.rail.enter(); return true; } return (i % cols + h < cols && eps[i + h]) || true; }
+        if (h) { if (i % cols + h < 0) return toSide(); return (i % cols + h < cols && eps[i + h]) || true; }
         if (dir === 'up') return eps[i - cols] || tabs[curG];
         if (eps[i + cols]) return eps[i + cols];
         if (Math.floor(i / cols) < Math.floor(last / cols)) return eps[last]; // shorter last line
-        return xRows[0] ? xRows[0].cs[xRows[0].mem] : true;
+        return true;
       }
+      function toSide() { if (castCs.length) return castCs[castMem]; N.rail.enter(); return true; }
 
-      /* cast */
-      function castRow(list) {
-        var r = mkRow('cast', 'sec-cast', N.t('cast'), 180, 1.12);
-        list.forEach(function (p) { var c = faceCard(p.n, p.c, p.p); c.onclick = function () { N.go('search', { q: p.n }); }; rowCard(r, c); ui.load(c); });
-        return r;
-      }
-      if (post.cast && post.cast.length) {
-        addRow(castRow(post.cast.slice(0, 20).map(function (c) {
-          var im = c.image && c.image.poster, src = im && ((im.webp && im.webp.medium) || (im.jpg && im.jpg.medium));
-          return { n: c.name, c: c.as, p: src || '' };
-        })));
+      /* cast: a row of its own (film), or a small one beside the episodes (series) */
+      var cast = (post.cast || []).slice(0, 20).map(function (c, i) {
+        var im = c.image && c.image.poster, src = im && ((im.webp && im.webp.medium) || (im.jpg && im.jpg.medium)), f = faceCard(c.name, c.as, src || '');
+        f.onclick = function () { N.go('archive', { actor: c.name }); }; f._i = i; ui.load(f); return f;
+      });
+      if (cast.length && !ser) { var castR = mkRow('cast', 'sec-cast', N.t('cast'), 180, 1.12); cast.forEach(function (c) { rowCard(castR, c); }); addRow(castR); }
+      if (cast.length && ser) {
+        var cw = el('div', 'sc-w'), ct = el('div', 'sc-t'); side.appendChild(el('div', 'ep-h', N.t('cast'))); cw.appendChild(ct); side.appendChild(cw);
+        castCs = cast; cast.forEach(function (c, i) {
+          c.onfocus2 = function () { focusEps(); castMem = i; ui.slideTo(ct, ui.keepX(ct, c, 110, 1.3)); };
+          ct.appendChild(c);
+        });
+        ui.layoutTrack(ct, cast, cast.map(function () { return 110; }), 32, 20, 650); // .sc-w: 20 px of room each side
+        // along the row; past its end, or Down: the episodes; Up: the first screen
+        ct.onnav = function (dir, cur) {
+          var n = cast.indexOf(cur) + (dir === 'left' || dir === 'right' ? ui.step(dir) : 0);
+          if (dir === 'up') return playB;
+          if (dir === 'down' || n >= cast.length) { flush(); return curEp(); }
+          if (n < 0) { N.rail.enter(); return true; }
+          return cast[n];
+        };
       }
 
       /* information grid (not focusable) */
@@ -341,9 +346,9 @@
         c.appendChild(v); grid.appendChild(c);
       }
       cell(N.t('genre'), N.fmt.list((post.genre || []).map(function (g) { return g.name; })));
-      cell(N.t('released'), info.year ? info.year + (info.year_end && info.year_end !== info.year ? '–' + info.year_end : '') : '');
+      if (!ser) cell(N.t('released'), info.year ? info.year + (info.year_end && info.year_end !== info.year ? '–' + info.year_end : '') : '');
       cell(N.t('runtime'), N.fmt.dur(info.time && info.time.default));
-      cell(N.t('rated'), info.age, true);
+      if (!ser) cell(N.t('rated'), info.age, true);
       cell(N.t('country'), N.fmt.list((post.country || []).map(function (c) { return regionName(c.code, 'region', c.name); })));
       var lp = post.language && post.language.primary; if (lp) cell(N.t('origLang'), regionName(lp.code, 'language', lp.name));
       var net = post.network instanceof Array ? post.network : (post.network ? [post.network] : []);
@@ -355,7 +360,8 @@
         if (as === 'Continuing') cell(N.t('status'), N.t('airContinuing')); else if (as === 'Ended') cell(N.t('status'), N.t('airEnded')); else cell(N.t('status'), as, !N.FA.test(as));
       }
       cell(N.t('nextEp'), N.fmt.nextDate(nextD));
-      if (grid.firstChild) { infoEl.appendChild(el('div', 'sec-h', N.t('info'))); infoEl.appendChild(grid); dsecs.appendChild(infoEl); }
+      if (grid.firstChild && ser) side.appendChild(grid); // year and age rating are on the first screen already
+      else if (grid.firstChild) { infoEl.appendChild(el('div', 'sec-h', N.t('info'))); infoEl.appendChild(grid); dsecs.appendChild(infoEl); }
 
       /* ---------- navigation ---------- */
       function xNav(dir, cur) {
@@ -369,7 +375,7 @@
           setTy(maxTy()); return true;
         }
         if (dir === 'up') {
-          if (r === 0) { setX(false); return lastTop.offsetWidth > 0 ? lastTop : playB; }
+          if (r === 0) { setX(false); return playB; }
           var pv = xRows[r - 1];
           return pv.cs[Math.min(pv.mem, pv.cs.length - 1)] || true;
         }
@@ -407,13 +413,14 @@
         var t = onEp ? curEp() : lastFocus;
         N.nav.focus(t && t.offsetWidth > 0 ? t : playB, true);
       };
-      N.nav.focus(playB, true);
+      // back from an actor's titles: that actor again
+      N.nav.focus((restore && cast[restore.cast]) || playB, true);
       if (params.autoplay) {
         params.autoplay = 0; // once: coming Back to this page must not start the video again
         if (items.length) play(startIdx, true); else noStream();
       }
     }
-    var current = { destroy: function () { dead = true; clearTimeout(swT); } };
+    var current = { focusState: function () { var c = N.nav.cur; return c && c._i >= 0 && root.contains(c) ? { cast: c._i } : null; }, destroy: function () { dead = true; clearTimeout(swT); } };
     load();
     return current;
   };

@@ -21,6 +21,8 @@ function api(name, q) {
   if (name === 'stream') return { hls: many ? Array.from({ length: many }, function (_, i) { var e = ep(1); e.info = { file_id: 101 + i, post_id: 7, season: 1, episode: i + 1 }; return e; }) : [ep(1), ep(2), ep(3)], continue_watching: resume };
   if (name === 'user_mylist') return { watchlist: { post: [7] } };
   if (name === 'user_list') return { posts: [show], pages: 1, total: 1 };
+  if (name === 'advanced_search') { var ac = JSON.parse(q.parameters); return ac.actor === 'Some Actor' && ac.stream === 'true' ? { posts: Array.from({ length: 24 }, function (_, i) { return mk(page * 5000 + i, 'With ' + i); }), page: page, pages: 2, total: 48 } : { posts: [], page: 1, pages: 0, total: 0 }; }
+  if (name === 'search' && /^(some actor|nobody)$/i.test(q.query)) return { posts: [], page: 1, pages: 0, total: 0 };
   if (name === 'search') { for (i = 0; i < 24; i++) a.push(mk(page * 1000 + i, 'R' + i)); return { posts: a, page: page, pages: 2, total: 48 }; }
   return {};
 }
@@ -117,7 +119,7 @@ if (!groups.length) {
   await fresh({ autoplay: false }); await details(); await ok(); await ev(function () { T.L.onstreamcompleted(); }); await wait(200); t = await T();
   check('autoplay off: the next episode does not start', !t.open && await btn() === 'Next episode', t);
   await fresh(); await details(); await ok(); await ev(function () { T.L.onstreamcompleted(); }); await wait(200); t = await T(); check('autoplay on: it does', t.open && t.idx === 1, t);
-  await fresh(); await details({ autoplay: 1 }); await wait(300); await close(); await ev(function () { N.go('search', { q: 'some actor' }); }); await p.waitForSelector('.rgrid .card'); await wait(300);
+  await fresh(); await details({ autoplay: 1 }); await wait(300); await close(); await ev(function () { N.go('search', { q: 'love' }); }); await p.waitForSelector('.rgrid .card'); await wait(300);
   await ev(function () { N.onBack(); }); await wait(900); t = await T(); check('Back to Details does not start the video again', !t.open, t);
 
   }
@@ -160,10 +162,18 @@ if (!groups.length) {
   function top() { return ev(function () { return Math.round(document.querySelector('.det-col').getBoundingClientRect().bottom); }); }
   await wait(600); x = await top(); check('a series opens on its cover and description', x === 900, x);
   await path('Down opens the episodes', 'D', 'epr:1'); await wait(500); x = await ev(function () { return Math.round(document.querySelector('.sec-eps').getBoundingClientRect().top); }); check('... in full view', x === 0, x); await path('Down moves along the list', 'D', 'epr:2');
-  await path('Down past the last episode goes to the cast', 'D', 'card:SA'); await path('Up returns to that episode', 'U', 'epr:2');
+  await path('Down stays on the last episode', 'D', 'epr:2'); await path('Left goes to the cast beside the list', 'L', 'card:SA'); await path('Right returns to that episode', 'R', 'epr:2');
   await path('Up past the first goes to the season', 'UU', 'pill:Season 1'); await path('the next season opens', 'RD', 'epr:1');
   x = await ev(function () { return document.querySelectorAll('.epr').length; }); check('... with its own episodes', x === 1, x);
   await path('Up past the seasons returns to Play', 'UU', 'btn:Play'); await wait(500); x = await top(); check('... and the first screen', x === 900, x);
+  await ev(function () { N.nav.focus(document.querySelector('.sc-t .card')); }); await ok(); await p.waitForSelector('.gridpage .card'); await wait(300);
+  x = await ev(function () { return [document.querySelector('.ah .ht').textContent, document.querySelectorAll('.ggrid .card').length, document.querySelectorAll('.sorts .pill').length]; });
+  check('choosing an actor lists their titles', x.join() === 'Some Actor,24,0', x);
+  await ev(function () { N.onBack(); }); await wait(900); x = await cur(); check('Back returns to that actor', x === 'card:SA', x);
+  async function find(q) { await ev(function (q) { N.go('search', { q: q }, { reset: true }); }, q); await wait(1300); return ev(function () { return document.querySelector('.rh').textContent.replace(/[\u2068\u2069]/g, '') + '|' + document.querySelectorAll('.rgrid .card').length; }); }
+  x = await find('Some Actor'); check('typing an actor in Search finds their titles', x === 'Titles with Some Actor|24', x);
+  await ev(function () { N.nav.focus(document.querySelectorAll('.rgrid .card')[20]); }); await wait(500); x = await ev(function () { return document.querySelectorAll('.rgrid .card').length; }); check('... page by page', x === 48, x);
+  x = await find('nobody'); check('neither a title nor an actor: message', /^Nothing found/.test(x), x);
   many = 120; await fresh({ lang: 'fa' }); await details(); x = await ev(function () { return [document.querySelectorAll('.epc').length, document.querySelectorAll('.tabs .pill').length]; });
   check('a long season is a number grid, 50 a page', x.join() === '50,3', x);
   await path('fa: Left moves along the grid, Down is one line', 'DLD', 'epc:12');

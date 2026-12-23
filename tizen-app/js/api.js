@@ -107,7 +107,7 @@
     return foP;
   }
   // only plain reads are repeated on the new host (user_list 'add' is a toggle: sending it twice would undo it)
-  function repeatable(name, params) { return /^(user|single|stream|home_stream|continue_watching|user_mylist|search|archive|menu)$/.test(name) || (name === 'user_list' && params && params.action === 'list'); }
+  function repeatable(name, params) { return /^(user|single|stream|home_stream|continue_watching|user_mylist|search|advanced_search|archive|menu)$/.test(name) || (name === 'user_list' && params && params.action === 'list'); }
 
   // Generic action. Resolves with envelope; rejects on network errors.
   api.call = function (name, params) {
@@ -197,6 +197,11 @@
       if (e.charAt(0) === '#') { var n = e.charAt(1) === 'x' || e.charAt(1) === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1); return n > 0 && n < 65536 ? String.fromCharCode(n) : m; }
       var v = ENT[e.toLowerCase()]; return v === undefined ? m : v;
     });
+  };
+  // playable titles with an actor (`search` only matches titles). The key is `actor`: advanced_search_parameters says `cast`, which the
+  // server ignores (it then returns the whole catalogue). Resolves with the result {posts, page, pages, total}.
+  N.byActor = function (name, page) {
+    return N.api.get('advanced_search', { parameters: JSON.stringify({ actor: name, stream: 'true' }), orderby: 'relevant', order: 'desc', page: page || 1 });
   };
   N.plot = function (p) {
     var t = (p && p.plot) || {}, s;

@@ -1,4 +1,4 @@
-/* Archive: browse root (categories shelf + genre tiles) and the paged 6-column grid page (category / genre / My List). */
+/* Archive: browse root (categories shelf + genre tiles) and the paged 6-column grid page (category / genre / My List / titles of an actor). */
 (function () {
   var S = N.screens = N.screens || {}, el = N.el, ui = N.ui, sc = N.sc;
   var errorView = sc.errorView, instant = sc.instant;
@@ -24,7 +24,7 @@
     };
   }
   S.archive = function (root, params, restore) {
-    if (params && (params.slug || params.list)) return archiveList(root, params, restore);
+    if (params && (params.slug || params.list || params.actor)) return archiveList(root, params, restore);
     var dead = false, cats = [], gens = [], cMem = 0;
     root.classList.add('archive'); N.stage.neutral(true);
     var box = el('div', 'arch'); root.appendChild(box);
@@ -79,12 +79,12 @@
   var SORTS = [['date', 'newest'], ['favorite', 'popular'], ['update', 'updated']];
   function archiveList(root, params, restore) {
     var dead = false, page = 1, pages = 1, loading = false, total = 0, cells = [], cards = [], skels = [], sort = (restore && restore.sort) || 'date', wantIdx = restore && restore.idx || 0, restoring = !!(restore && restore.idx > 0), gen = 0, COLS = 6;
-    var isList = !!params.list;
+    var isList = !!(params.list || params.actor); // a plain grid: no sort pills
     root.classList.add('archive', 'gridpage'); N.stage.neutral(true);
     var box = el('div', 'arch'); root.appendChild(box);
     var head = el('div', 'ah'), ht = el('span', 'ht'), cnt = el('small', 'cnt', '');
     // names resolve at render in the current language: nameKey (rail) via N.t, slugs via the language-keyed menu
-    ui.txt(ht, params.nameKey ? N.t(params.nameKey) : (menuName(params.slug) || params.name || params.slug)); head.appendChild(ht);
+    ui.txt(ht, params.actor ? params.actor : params.nameKey ? N.t(params.nameKey) : (menuName(params.slug) || params.name || params.slug)); head.appendChild(ht);
     if (!params.nameKey && !isList && !menuCache[N.lang]) {
       var ml = N.lang;
       N.api.get('menu').then(function (m) { menuCache[ml] = m; var nm = !dead && ml === N.lang && menuName(params.slug); if (nm) ui.txt(ht, nm); }).catch(function () {});
@@ -105,13 +105,14 @@
       wantIdx = 0; restoring = false; load();
     }
     function fetchPage() {
+      if (params.actor) return N.byActor(params.actor, page).then(function (r) { return { posts: sc.extractPosts(r), total: r && r.total, pages: r && r.pages }; });
       if (isList) return N.lists.listPosts(params.list, page);
       return N.api.get('archive', { slugs: params.slug, streamonly: 'true', page: page, orderby: sort, order: 'desc' }).then(function (r) {
         return { posts: sc.extractPosts(r), total: r && r.total, pages: r && r.pages };
       });
     }
     function empty() {
-      var m = el('div', 'nores f', N.t('emptyList')); box.appendChild(m);
+      var m = el('div', 'nores f', params.actor ? N.tf('actorNone', { q: '\u2068' + params.actor + '\u2069' }) : N.t('emptyList')); box.appendChild(m);
       m.onnav = function (dir) { if ((dir === 'left' || dir === 'right') && ui.step(dir) < 0) N.rail.enter(); return true; };
       N.nav.focus(m, true);
     }

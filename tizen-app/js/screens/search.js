@@ -125,7 +125,7 @@
     // next page of results, when focus gets within two rows of the end
     function loadMore() {
       var m = more; if (!m || m.busy || m.page >= m.pages) return; m.busy = true;
-      N.api.get('search', { query: m.q, streamonly: 'true', page: m.page + 1 }).then(function (r) {
+      (m.actor ? N.byActor(m.q, m.page + 1) : N.api.get('search', { query: m.q, streamonly: 'true', page: m.page + 1 })).then(function (r) {
         if (dead || more !== m || m.my !== seq) return;
         m.page++; m.busy = false;
         var have = {}; cells.forEach(function (c) { have[c.card._post.id] = 1; });
@@ -161,6 +161,10 @@
     function run() {
       var qq = norm(q), my = ++seq, used = qq; more = null;
       if (qq.length < 3) { popular(''); return; } // the API rejects queries shorter than 3 letters
+      function done(ps, actor, pages, only) {
+        more = { q: actor ? qq : used, actor: actor, page: 1, pages: +pages || 1, my: my, busy: true }; // released once its first page is on screen
+        show(ps, only ? N.tf('withActor', { q: '\u2068' + qq + '\u2069' }) : N.t('topResults'), '');
+      }
       function get(s) { return N.api.get('search', { query: s, streamonly: 'true', page: 1 }); }
       get(qq).then(function (r) {
         if (dead || my !== seq) return null;
@@ -169,9 +173,15 @@
       }).then(function (r) {
         if (!r || dead || my !== seq) return;
         var ps = sc.extractPosts(r);
-        if (!ps.length) { popular(N.tf('nothingFor', { q: '⁨' + qq + '⁩' })); return; }
-        more = { q: used, page: 1, pages: +r.pages || 1, my: my, busy: true }; // released once its first page is on screen
-        show(ps, N.t('topResults'), '');
+        // no title matches, or a few for something that can be a full name: titles with that actor follow
+        if (ps.length && (+r.pages > 1 || !/ /.test(qq))) { done(ps, false, r.pages); return null; }
+        return N.byActor(qq, 1).catch(function () { return null; }).then(function (a) {
+          if (dead || my !== seq) return;
+          var have = {}, as = sc.extractPosts(a); ps.forEach(function (p) { have[p.id] = 1; });
+          if (as.length) done(ps.concat(as.filter(function (p) { return !have[p.id]; })), true, a.pages, !ps.length);
+          else if (ps.length) done(ps, false, 1);
+          else popular(N.tf('nothingFor', { q: '\u2068' + qq + '\u2069' }));
+        });
       }).catch(function () { if (!dead && my === seq) popular(N.t('error')); });
     }
     layout(); paintQ();
