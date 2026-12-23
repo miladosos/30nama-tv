@@ -27,12 +27,12 @@
   /* ================= Home ================= */
   S.home = function (root, params, restore) {
     // page y of .rows; focused row header lands at ANCHOR (the lower part of the row above stays visible)
-    var HERO_ROWS_TOP = 480, ANCHOR = 330;
+    var HERO_ROWS_TOP = 872, ANCHOR = 330;
     var dead = false, st = { mode: 'hero', row: -1 }, logged = N.isLoggedIn();
     var heroes = [], defs = [], rowEls = [], tracks = [], cards = [], mem = [], tops = [], cwIds = {}, rowObjs = [];
     var hpage, bb, bbE, dotsEl, playBtn, wlBtn = null, infoBtn, heroBtns = [], heroUi, rowsEl, noteBtn = null, noteEl = null;
     var curPost = null, curImm = false, shownKey = '', fT = null, bbT = null, flip = false, lastAct = Date.now(), advT = null, rowsTy = null, heroIdx = 0, heroNav = 0, heroT = null, wlBusy = {};
-    root.classList.add('home'); N.stage.home(true);
+    root.classList.add('home');
     var sk = skeletonHome(root);
     function act() { lastAct = Date.now(); }
     document.addEventListener('keydown', act);
@@ -47,8 +47,6 @@
     function build(h, cwPosts, cwOk) {
       root.removeChild(sk);
       heroes = ((h.hero_header && h.hero_header.posts) || []).slice(0, 8);
-      // the title watched last opens the hero (Play = Resume), then the featured ones
-      if (cwPosts[0]) heroes = [cwPosts[0]].concat(heroes.filter(function (p) { return String(p.id) !== String(cwPosts[0].id); })).slice(0, 8);
       if (cwOk) for (var ck in N.cwData) if (N.cwData.hasOwnProperty(ck)) delete N.cwData[ck]; // fresh list: drop entries that left Continue Watching
       cwPosts.forEach(function (p) { cwIds[p.id] = true; N.cwData[p.id] = p.data || {}; });
       if (cwPosts.length) defs.push({ key: 'cw', kind: 'cw', title: N.t('continueWatching'), posts: cwPosts });
@@ -62,7 +60,7 @@
       var mark = el('img', 'home-mark'); mark.alt = ''; mark.src = 'img/logo-mark.png'; hpage.appendChild(mark);
       // billboard
       bb = el('div', 'bb'); bbE = {};
-      ['title:bb-title t1', 'sub:bb-sub', 'meta:bb-meta'].forEach(function (s) {
+      ['title:bb-title t1', 'sub:bb-sub', 'meta:bb-meta', 'plot:bb-plot'].forEach(function (s) {
         var p = s.split(':'), e = el('div', 'bb-i ' + p[1]); bbE[p[0]] = e; bb.appendChild(e);
       });
       hpage.appendChild(bb);
@@ -118,7 +116,7 @@
     // one row = {d, row, tr, cs, ws}; d.posts are cards in order. Closures resolve row/card indexes lazily (rows and cards can be inserted/removed).
     function addCard(r, p, i) {
       var d = r.d, c, w;
-      if (d.kind === 'cw') { c = N.cwCard(p); w = 404; } else if (d.kind === 'land') { c = ui.card(p, 'land'); w = 404; }
+      if (d.kind === 'cw') { c = N.cwCard(p); w = 548; } else if (d.kind === 'land') { c = ui.card(p, 'land'); w = 404; }
       else if (d.kind === 'top') { c = ui.card(p, 'top', { rank: i + 1 }); w = i + 1 >= 10 ? 440 : 360; }
       else { c = ui.card(p, 'poster'); w = 250; }
       c.onfocus2 = function () { onCardFocus(defs.indexOf(d), r.cs.indexOf(c)); };
@@ -252,7 +250,7 @@
     function dismiss(r, c, p) {
       if (c._gone) return;
       N.cwDismiss(p); delete cwIds[p.id];
-      if (heroes[heroIdx] && heroes[heroIdx].id === p.id) { heroUiFor(heroIdx); fill(heroes[heroIdx]); }
+      if (heroes[heroIdx] && heroes[heroIdx].id === p.id) playBtn.lastChild.textContent = N.t('play');
       removeCard(r, c);
     }
     // fade the card out (.gone), then splice it and slide its following siblings into the gap; an emptied row is removed
@@ -283,11 +281,11 @@
     function goDetails(p, play) { if (p) N.go('details', { id: p.id, autoplay: play ? 1 : 0 }); }
 
     /* ---- billboard (hero mode only) ---- */
-    function cwOf(p) { return N.cwNorm({ data: N.cwData[p.id] }); }
     function fill(p) {
       ui.txt(bbE.title, N.title(p));
       var o = N.titleAlt(p); ui.txt(bbE.sub, o); bbE.sub.style.display = o ? '' : 'none';
-      bbE.meta.innerHTML = ''; bbE.meta.appendChild(cwIds[p.id] ? ui.dots(el('div', 'meta'), cwOf(p).parts) : ui.meta(p, { genres: 2 }));
+      bbE.meta.innerHTML = ''; bbE.meta.appendChild(ui.meta(p, { genres: 2 }));
+      ui.txt(bbE.plot, N.plot(p));
     }
     function swapBB(p, first) {
       clearTimeout(bbT);
@@ -310,10 +308,7 @@
     function heroUiFor(i) {
       var p = heroes[i], kids = dotsEl.children;
       for (var k = 0; k < kids.length; k++) kids[k].classList.toggle('on', k === i);
-      var bar = playBtn.querySelector('.bar'), prog = cwIds[p.id] ? cwOf(p).prog : 0;
-      if (bar) playBtn.removeChild(bar);
-      playBtn.querySelector('span').textContent = N.t(cwIds[p.id] ? 'resume' : 'play');
-      if (prog) { bar = el('div', 'bar'); bar.appendChild(el('i')).style.transform = 'scaleX(' + prog.toFixed(3) + ')'; playBtn.appendChild(bar); }
+      playBtn.lastChild.textContent = cwIds[p.id] ? N.t('resume') : N.t('play');
       wlIcon();
     }
     function setHero(i, first) {
@@ -364,7 +359,7 @@
     function setRow(ri) {
       if (tops[ri] === undefined) return;
       // the guest note sits at the page bottom (y 1020) so the last row stays in full view above it
-      var ty = noteEl && ri === defs.length ? 1020 - (HERO_ROWS_TOP + tops[ri] + noteEl.offsetHeight) : ri === 0 ? 0 : ANCHOR - (HERO_ROWS_TOP + tops[ri]); // the first row is in full view under the billboard already
+      var ty = noteEl && ri === defs.length ? 1020 - (HERO_ROWS_TOP + tops[ri] + noteEl.offsetHeight) : ANCHOR - (HERO_ROWS_TOP + tops[ri]);
       if (rowsTy !== ty) { rowsTy = ty; hpage.style.transform = 'translateY(' + ty + 'px)'; N.stage.offset(ty); }
       if (st.row !== ri) { st.row = ri; windowRows(ri); }
     }

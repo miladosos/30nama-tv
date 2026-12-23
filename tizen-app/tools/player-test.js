@@ -4,7 +4,7 @@
 var pw, launch = {};
 try { pw = require('playwright'); } catch (e) { pw = require('playwright-core'); launch.channel = 'chrome'; }
 var BASE = process.argv[2] || 'http://localhost:8080/', SHOTS = process.env.SHOTS;
-var bad = 0, obs = [], resume = null, down = false, updAt = null, many = 0, cwList = [], hostsUsed = [];
+var bad = 0, obs = [], resume = null, down = false, updAt = null, many = 0, hostsUsed = [];
 function check(name, ok, got) { if (!ok) bad++; console.log((ok ? 'ok    ' : 'FAIL  ') + name + (ok ? '' : '  got ' + JSON.stringify(got))); }
 function mk(id, t) { return { id: id, title: { english: t }, options: { is_series: 1 }, info: { year: 2020 }, image: {}, air: {}, cast: [{ name: 'Some Actor', as: 'X' }] }; }
 var show = mk(7, 'Test Show');
@@ -21,7 +21,6 @@ function api(name, q) {
   if (name === 'stream') return { hls: many ? Array.from({ length: many }, function (_, i) { var e = ep(1); e.info = { file_id: 101 + i, post_id: 7, season: 1, episode: i + 1 }; return e; }) : [ep(1), ep(2), ep(3)], continue_watching: resume };
   if (name === 'user_mylist') return { watchlist: { post: [7] } };
   if (name === 'user_list') return { posts: [show], pages: 1, total: 1 };
-  if (name === 'continue_watching') return { posts: cwList };
   if (name === 'search') { for (i = 0; i < 24; i++) a.push(mk(page * 1000 + i, 'R' + i)); return { posts: a, page: page, pages: 2, total: 48 }; }
   return {};
 }
@@ -152,28 +151,24 @@ if (!groups.length) {
   await p.keyboard.press('ArrowDown'); await ok(); await wait(300); x = [await ev(function () { return document.querySelectorAll('.eps-w .wd').length; }), await btn()]; check('mark all up to here', x.join() === '2,Next episode', x);
 
   }
-  // series page: moving between the two columns, number grid; Home opening on the last watched title
+  // series page: first screen, episode list, number grid
   if (group('pages')) {
   async function keys(s) { for (var c of s) { await p.keyboard.press({ L: 'ArrowLeft', R: 'ArrowRight', U: 'ArrowUp', D: 'ArrowDown' }[c]); await wait(60); } await wait(300); }
   function cur() { return ev(function () { var c = N.nav.cur; return c ? c.className.split(' ')[0] + ':' + ((c.querySelector('.no, .tab, .ct, span') || c).textContent) : ''; }); }
   async function path(name, s, want) { await keys(s); var g = await cur(); check(name, g === want, g); }
   await fresh(); await details();
-  await path('Right past the buttons goes to the episodes', 'RRR', 'epr:1'); await path('Down moves along the list', 'D', 'epr:2');
+  function top() { return ev(function () { return Math.round(document.querySelector('.det-col').getBoundingClientRect().bottom); }); }
+  await wait(600); x = await top(); check('a series opens on its cover and description', x === 900, x);
+  await path('Down opens the episodes', 'D', 'epr:1'); await wait(500); x = await ev(function () { return Math.round(document.querySelector('.sec-eps').getBoundingClientRect().top); }); check('... in full view', x === 0, x); await path('Down moves along the list', 'D', 'epr:2');
   await path('Down past the last episode goes to the cast', 'D', 'card:SA'); await path('Up returns to that episode', 'U', 'epr:2');
   await path('Up past the first goes to the season', 'UU', 'pill:Season 1'); await path('the next season opens', 'RD', 'epr:1');
   x = await ev(function () { return document.querySelectorAll('.epr').length; }); check('... with its own episodes', x === 1, x);
-  await path('Left returns to Play', 'L', 'btn:Play');
+  await path('Up past the seasons returns to Play', 'UU', 'btn:Play'); await wait(500); x = await top(); check('... and the first screen', x === 900, x);
   many = 120; await fresh({ lang: 'fa' }); await details(); x = await ev(function () { return [document.querySelectorAll('.epc').length, document.querySelectorAll('.tabs .pill').length]; });
   check('a long season is a number grid, 50 a page', x.join() === '50,3', x);
-  await path('fa: Left goes to the grid', 'LL', 'epc:1'); await path('... and along it, Down is one line', 'LD', 'epc:12');
-  await path('Right at the line start returns to Play', 'RR', 'btn:پخش');
-  many = 45; resume = { file_id: 140, time: 600, duration: 7200 }; await fresh(); await details(); await path('the grid opens at the episode in progress', 'RRRR', 'epc:40');
+  await path('fa: Left moves along the grid, Down is one line', 'DLD', 'epc:12');
+  many = 45; resume = { file_id: 140, time: 600, duration: 7200 }; await fresh(); await details(); await path('the grid opens at the episode in progress', 'D', 'epc:40');
   await path('Down to a shorter last line', 'D', 'epc:45'); many = 0; resume = null;
-  cwList = [Object.assign(mk(9, 'Half Seen'), { data: { season: 1, episode: 4, time: 600, progress: 50 } })];
-  await fresh(); x = await ev(function () { return [document.querySelector('.bb-title').textContent, document.querySelector('.hero-ui .btn span').textContent, document.querySelector('.hrow').getBoundingClientRect().bottom <= 1080]; });
-  check('Home opens on the title watched last, its row in full view', x.join() === 'Half Seen,Resume,true', x);
-  await path('Down goes to Continue Watching', 'D', 'card:Half Seen'); x = await ev(function () { return document.querySelector('.hpage').getBoundingClientRect().top; }); check('... without scrolling', x === 0, x);
-  cwList = [];
 
   }
   // new episodes row

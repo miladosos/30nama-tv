@@ -1,5 +1,5 @@
-/* Details screen (tvOS product page): title block, buttons, resume caption, plot. A series has its episodes beside that block (list,
-   or number grid for a long season). Below the fold: cast, information grid. */
+/* Details screen (tvOS product page): title block, buttons, resume caption, plot. Below the fold: a full screen of episodes for a series
+   (season tabs + list, or number grid for a long season), cast, information grid. */
 (function () {
   var S = N.screens = N.screens || {}, el = N.el, ui = N.ui, sc = N.sc;
   var errorView = sc.errorView;
@@ -38,7 +38,7 @@
   }
 
   // a season with more than GRID_MIN episodes is shown as number grids of GRID_N, GRID_COLS wide; otherwise a list of ROW px rows
-  var GRID_MIN = 30, GRID_N = 50, GRID_COLS = 10, ROW = 141, LIST_H = 828;
+  var GRID_MIN = 30, GRID_N = 50, GRID_COLS = 10, ROW = 141, LIST_H = 828, EPS_Y = 882; // EPS_Y: page y of the episodes screen (.sec-eps)
 
   /* ================= Details ================= */
   S.details = function (root, params) {
@@ -70,8 +70,8 @@
       });
       var shownAt = Date.now(), resume = null, startIdx = 0, isNext = false; // set by pickStart
       var po = post.options || {}, isSeries = !!po.is_series, info = post.info || {}, air = post.air || {}, nextD = nextDay(air.next_episode_date);
-      var ser = isSeries && items.length > 0, baseDim = ser ? 0.7 : 0, dpage = el('div', 'd-page'), col = el('div', 'det-col'), dsecs = el('div', 'd-secs');
-      if (ser) { root.classList.add('ser'); N.stage.dim(baseDim); }
+      var ser = isSeries && items.length > 0, dpage = el('div', 'd-page'), col = el('div', 'det-col'), dsecs = el('div', 'd-secs');
+      if (ser) root.classList.add('ser');
       // where Play starts. The position this TV saved in the last 10 minutes wins over the server's (which lags); a finished
       // episode moves on to the next one, a finished film or last episode starts over.
       function pickStart() {
@@ -103,9 +103,6 @@
       ui.txt(titleEl, N.title(post));
       var alt = N.titleAlt(post); if (alt) col.appendChild(ui.txt(el('div', 'd-alt'), alt));
       var dmeta = el('div', 'd-meta'); dmeta.appendChild(ui.meta(post, { genres: 3 })); col.appendChild(dmeta);
-      if (ser && post.genre && post.genre.length) { // narrow column: genres get their own line, without the dot before them
-        var gE = dmeta.firstChild.lastChild, gD = gE.previousSibling; gE.style.flexBasis = '100%'; if (gD) gD.parentNode.removeChild(gD);
-      }
       function badge(cls, text) { dmeta.appendChild(ui.txt(el('span', 'badge ' + cls), text)); }
       var m3 = (items[0] && items[0].file && items[0].file.m3u8) || [], maxH = 0, ch6 = false;
       for (var q = 0; q < m3.length; q++) { var mh = /(\d{3,4})p/i.exec(m3[q].label || ''); if (mh) maxH = Math.max(maxH, +mh[1]); if (/4k|2160/i.test(m3[q].label || '')) maxH = Math.max(maxH, 2160); if (m3[q]['6ch']) ch6 = true; }
@@ -149,18 +146,15 @@
       }
       paintStart();
       col.appendChild(ui.txt(el('div', 'd-plot'), N.plot(post)));
-      if (ser && post.cast && post.cast.length) { // names only; the portraits are one Down away
-        col.appendChild(el('div', 'd-cast-h', N.t('cast')));
-        col.appendChild(ui.txt(el('div', 'd-cast'), post.cast.slice(0, 4).map(function (c) { return c.name; }).join(', ')));
-      }
       dpage.appendChild(col); dpage.appendChild(dsecs); root.appendChild(dpage);
 
       /* ---------- below the fold: entries {key, el, cs, mem, tr, w, s} ---------- */
-      var xRows = [], xOn = false, lastTop = playB; // lastTop: the control Up from the first section returns to
+      var xRows = [], xOn = false, lastTop = playB; // lastTop: the control Up from the cast returns to
       function setTy(ty) { dpage._ty = ty; dpage.style.transform = ty ? 'translateY(' + ty + 'px)' : ''; }
       function maxTy() { return Math.min(0, -(dsecs.offsetTop + dsecs.offsetHeight + 60 - 1080)); }
       function setX(on) {
-        if (on === xOn) return; xOn = on; root.classList.toggle('xs', on); N.stage.dim(on ? 0.8 : baseDim);
+        root.classList.remove('eps');
+        if (on === xOn) return; xOn = on; root.classList.toggle('xs', on); N.stage.dim(on ? 0.8 : 0);
         if (on) { infoMode(false, true); return; }
         setTy(0);
         for (var k = 0; k < xRows.length; k++) {
@@ -174,8 +168,12 @@
         var top = ui.topIn(r.el, dpage); setTy(Math.max(maxTy(), -(top - 150)));
         for (var k = 0; k < xRows.length; k++) xRows[k].el.classList.toggle('cur', xRows[k].el === r.el);
       }
+      function focusEps(c) {
+        setX(true); root.classList.add('eps'); setTy(-EPS_Y); lastTop = c;
+        for (var k = 0; k < xRows.length; k++) xRows[k].el.classList.remove('cur');
+      }
       // info mode (no cast row): the grid rises over the cover, so dim it like the xs state
-      function infoMode(on, keep) { root.classList.toggle('info', on); if (!keep) { setTy(on ? maxTy() : 0); N.stage.dim(on ? 0.8 : baseDim); } }
+      function infoMode(on, keep) { root.classList.toggle('info', on); if (!keep) { setTy(on ? maxTy() : 0); N.stage.dim(on ? 0.8 : 0); } }
       var infoEl = el('div', 'sec d-info');
       function addRow(r) { if (r.el.parentNode !== dsecs) { if (infoEl.parentNode === dsecs) dsecs.insertBefore(r.el, infoEl); else dsecs.appendChild(r.el); } xRows.push(r); return r; }
       function mkRow(key, cls, title, w, s) {
@@ -191,8 +189,8 @@
         var s0 = r.tr._s; ui.layoutTrack(r.tr, r.cs, r.ws, 40); r.tr._s = s0;
       }
 
-      /* series: season tabs + episodes in the second column. A group is one tab: a season, or 50 episodes of a long one */
-      var groups = [], curG = -1, epMem = [], tabs = [], eps = [], secE = null, tabTr = null, track = null, wrap = null, nowE = null;
+      /* series: a screen of its own below the title block. Summary column (.ep-side), season tabs + episodes. A group is one tab: a season, or 50 episodes of a long one */
+      var groups = [], curG = -1, epMem = [], tabs = [], eps = [], secE = null, tabTr = null, track = null, wrap = null, nowE = null, sideN = null;
       function epNo(i) { return (items[i].info && items[i].info.episode) || i + 1; }
       function groupOf(i) { for (var g = 0; g < groups.length; g++) if (groups[g].ix.indexOf(i) >= 0) return g; return 0; }
       if (ser) {
@@ -205,12 +203,20 @@
             groups.push({ ix: ix, grid: grid, all: all, label: !grid ? N.t('season') + ' ' + s : seasons.length > 1 ? N.tf('seasonRange', { s: s, r: rg }) : rg });
           }
         });
-        secE = el('div', 'sec-eps'); var tabW = el('div', 'tabs-w'); tabTr = el('div', 'tabs'); tabW.appendChild(tabTr);
+        secE = el('div', 'sec-eps'); var side = el('div', 'ep-side'), box = el('div', 'ep-box'), tabW = el('div', 'tabs-w'); tabTr = el('div', 'tabs'); tabW.appendChild(tabTr);
         wrap = el('div', 'eps-w'); track = el('div', 'eps'); wrap.appendChild(track); nowE = el('div', 'ep-now');
-        secE.appendChild(tabW); secE.appendChild(wrap); secE.appendChild(nowE); dpage.appendChild(secE);
+        box.appendChild(tabW); box.appendChild(wrap); box.appendChild(nowE);
+        side.appendChild(ui.txt(el('div', 'd-title t1'), N.title(post)));
+        sideN = el('div', 'ep-n'); side.appendChild(sideN);
+        side.appendChild(ui.txt(el('div', 'd-plot'), N.plot(post)));
+        if (post.cast && post.cast.length) {
+          side.appendChild(el('div', 'd-cast-h', N.t('cast')));
+          side.appendChild(ui.txt(el('div', 'd-cast'), post.cast.slice(0, 4).map(function (c) { return c.name; }).join(', ')));
+        }
+        secE.appendChild(side); secE.appendChild(box); dpage.appendChild(secE);
         groups.forEach(function (G, g) {
           var t = ui.pill(G.label, function () { flush(); N.nav.focus(curEp(), true); }, false);
-          t.onfocus2 = function () { setX(false); lastTop = t; showGroup(g); };
+          t.onfocus2 = function () { focusEps(t); showGroup(g); };
           tabTr.appendChild(t); tabs.push(t);
         });
         secE.onnav = epNav;
@@ -239,14 +245,14 @@
         else if (isSeen(i)) { c.classList.add('seen'); var w = el('div', 'wd'); w.appendChild(ui.icon('check')); c.appendChild(w); }
         return c;
       }
+      function seenOf(ix) { var n = 0; ix.forEach(function (x) { if (isSeen(x)) n++; }); return n ? N.tf('watchedOf', { n: n, t: ix.length }) : ''; }
       // number grid: the caption under it names the focused episode
       function paintNow(i) {
-        var G = groups[curG], name = ui.epName(items[i]), tx = el('div', 'tx'), n = 0;
-        G.all.forEach(function (x) { if (isSeen(x)) n++; });
+        var G = groups[curG], name = ui.epName(items[i]), tx = el('div', 'tx'), n = seenOf(G.all);
         nowE.innerHTML = '';
         tx.appendChild(ui.txt(el('div', 't'), name || N.tf('epN', { n: epNo(i) })));
         tx.appendChild(ui.dots(el('div', 's'), epSub(i, name))); nowE.appendChild(tx);
-        if (n) nowE.appendChild(el('div', 'n', N.tf('watchedOf', { n: n, t: G.all.length })));
+        if (n) nowE.appendChild(el('div', 'n', n));
       }
       function scrollEps(y) {
         y = Math.max(0, Math.min(y, eps.length * ROW - 18 - LIST_H)); if (track._y === y) return; track._y = y;
@@ -256,13 +262,14 @@
       function buildGroup(g) {
         var G = groups[g], at = G.ix.indexOf(startIdx); track.innerHTML = ''; eps = [];
         secE.classList.toggle('grid', G.grid);
+        sideN.textContent = G.grid ? '' : seenOf(G.all); // a grid has the count under it
         if (epMem[g] === undefined) epMem[g] = Math.max(0, at);
         G.ix.forEach(function (idx, ti) {
           var c = G.grid ? epCell(idx) : epRow(idx);
           c.onclick = function () { play(idx, true); };
           c._lp = function () { epMenu(idx, ti); };
           c.onfocus2 = function () {
-            setX(false); lastTop = c; epMem[g] = ti;
+            focusEps(c); epMem[g] = ti;
             if (G.grid) paintNow(idx); else scrollEps(Math.max(ti * ROW + ROW - 18 - LIST_H, Math.min(track._y, ti * ROW)));
           };
           track.appendChild(c); eps.push(c);
@@ -299,13 +306,13 @@
       function epNav(dir, cur) {
         var h = (dir === 'left' || dir === 'right') ? ui.step(dir) : 0, i = tabs.indexOf(cur), cols, last;
         if (i >= 0) {
-          if (h) return i + h < 0 ? playB : tabs[i + h] || true;
+          if (h) { if (i + h < 0) N.rail.enter(); return tabs[i + h] || true; }
           if (dir === 'down') { flush(); return curEp(); }
-          return true;
+          return playB;
         }
         i = eps.indexOf(cur); if (i < 0) return false;
         cols = groups[curG].grid ? GRID_COLS : 1; last = eps.length - 1;
-        if (h) { if (i % cols + h < 0) return playB; return (i % cols + h < cols && eps[i + h]) || true; }
+        if (h) { if (i % cols + h < 0) { N.rail.enter(); return true; } return (i % cols + h < cols && eps[i + h]) || true; }
         if (dir === 'up') return eps[i - cols] || tabs[curG];
         if (eps[i + cols]) return eps[i + cols];
         if (Math.floor(i / cols) < Math.floor(last / cols)) return eps[last]; // shorter last line
@@ -371,6 +378,7 @@
       dsecs.onnav = xNav;
       btns.onnav = function (dir, cur) {
         if (dir === 'down') {
+          if (ser) { flush(); return curEp(); }
           var r0 = xRows[0]; if (r0) { return r0.cs[Math.min(r0.mem, r0.cs.length - 1)] || true; }
           if (infoEl.parentNode) infoMode(true);
           return true;
@@ -380,11 +388,11 @@
         var bs = btns.children, bx = -1; for (var k = 0; k < bs.length; k++) if (bs[k] === cur || bs[k].contains(cur)) bx = k;
         if (bx < 0) return false;
         var ni = bx + ui.step(dir);
-        if (ni >= bs.length) { if (ser) { flush(); return curEp(); } return true; }
+        if (ni >= bs.length) return true;
         if (ni < 0) { N.rail.enter(); return true; }
         return bs[ni];
       };
-      function heroFocus(b) { setX(false); lastTop = b; }
+      function heroFocus() { setX(false); }
       playB.onfocus2 = heroFocus; if (rsB) rsB.onfocus2 = heroFocus; if (wlB) wlB.onfocus2 = heroFocus;
       current.back = function () {
         if (xOn) { setX(false); N.nav.focus(playB, true); return true; }

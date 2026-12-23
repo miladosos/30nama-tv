@@ -13,8 +13,7 @@ An unofficial 30nama.com client for Samsung Tizen TVs, designed after the Apple 
 - Sign in by scanning a QR code with your phone (login required)
 - Continue Watching with real progress, plus an In Progress section where you can remove items
 - Watchlist row and My List
-- Series pages with the episodes beside the summary: progress and watched marks at a glance, and a number grid for long seasons
-- Home opens on the show you are watching, with Continue Watching right below it
+- Series pages: cover and description first, then Down to an episode list with progress and watched marks, or a number grid for long seasons
 - Player: -30s / play-pause / +30s / next episode, quality and audio (original, 5.1, stereo) menus, episodes panel
 - Hold Left/Right (or rewind/fast-forward) to seek faster: 10 s steps, then 30 s, 60 s and 5 min
 - Watched marks on episodes (hold OK on an episode to change them); Play moves on to the next episode when one is finished
@@ -25,13 +24,13 @@ An unofficial 30nama.com client for Samsung Tizen TVs, designed after the Apple 
 
 ## Screenshots
 
-| Login | Series page |
+| Login | Details |
 |---|---|
-| ![Login](docs/images/login.jpg) | ![Series page](docs/images/details.jpg) |
-| **Long season** | **Search** |
-| ![Long season](docs/images/episodes.jpg) | ![Search](docs/images/search.jpg) |
-| **Player** | |
-| ![Player](docs/images/player.jpg) | |
+| ![Login](docs/images/login.jpg) | ![Details](docs/images/details.jpg) |
+| **Episodes** | **Search** |
+| ![Episodes](docs/images/episodes.jpg) | ![Search](docs/images/search.jpg) |
+| **Player** | **Long season** |
+| ![Player](docs/images/player.jpg) | ![Long season](docs/images/long-season.jpg) |
 
 ## Install
 

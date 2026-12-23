@@ -1,5 +1,5 @@
 /* details screen (screens/details.js): tvOS product page. Title block bottom-anchored at y=900; sections (.d-secs) from y=960.
-   Series (.det.ser): title block at the top of a 630px column, episodes in a 990px column beside it, sections from y=1120. */
+   Series (.det.ser): a full episodes screen (.sec-eps) comes first, the other sections after it. */
 /* ---------- above the fold ---------- */
 .d-page{position:absolute;left:0;top:0;width:1920px;height:1080px;transition:transform var(--d-move) var(--e-move)}
 .det-col{position:absolute;inset-inline-start:90px;bottom:180px;width:1100px;display:flex;flex-direction:column;transition:opacity 300ms var(--e-fade)}
@@ -39,17 +39,22 @@
 .igl{font-size:23px;line-height:34px;font-weight:600;color:var(--label-3)}
 .igv{margin-top:2px;font-size:27px;line-height:40px;font-weight:500;color:var(--label-1);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-height:80px}
 
-/* ---------- series: two columns ---------- */
-.det.ser .det-col{top:90px;bottom:auto;width:630px}
-.det.ser .d-title{font-size:57px;max-height:none}
-.det.ser .d-meta .meta{flex:0 0 100%;margin:0;flex-wrap:wrap;height:auto;row-gap:6px}
-.det.ser .d-next{margin-inline-start:0}
-.det.ser .d-plot{-webkit-line-clamp:5;max-height:none}
+/* ---------- series: episodes screen, at page y 882 (EPS_Y in details.js) so its tabs peek in under the plot; Down brings it to the top ---------- */
+.det.ser .d-secs{top:2002px}
+.sec-eps{position:absolute;top:882px;left:0;width:1920px;height:1080px;transition:opacity 300ms var(--e-fade)}
+.det.xs:not(.eps) .sec-eps{opacity:0}
+.ep-box{position:absolute;top:0;inset-inline-end:90px;width:990px;height:1080px}
+/* on the first screen only the tabs show, at the start edge like every section heading */
+.det.ser:not(.eps) .ep-box{transform:translateX(calc(var(--dir) * -750px))}
+.ep-box{transition:transform var(--d-move) var(--e-move)}
+.ep-side{position:absolute;top:90px;inset-inline-start:90px;width:630px;opacity:0;transition:opacity 300ms var(--e-fade)}
+.det.eps .ep-side{opacity:1}
+.ep-side .d-title{font-size:57px;max-height:none}
+.ep-side .d-plot{-webkit-line-clamp:9;max-height:none}
+.ep-n{margin-top:12px;font-size:25px;line-height:38px;color:var(--label-2)}
+.ep-n:empty{display:none}
 .d-cast-h{margin-top:28px;font-size:25px;line-height:38px;font-weight:700}
 .d-cast{font-size:25px;line-height:38px;color:var(--label-2);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.det.ser .d-secs{top:1120px}
-.sec-eps{position:absolute;top:0;inset-inline-start:840px;width:990px;height:1080px;transition:opacity 300ms var(--e-fade)}
-.det.xs .sec-eps{opacity:0}
 .tabs-w{position:absolute;top:78px;left:-20px;width:1030px;height:84px;overflow:hidden}
 .tabs{position:absolute;top:12px;inset-inline-start:0;display:flex;gap:12px;padding-inline-start:20px;transition:transform var(--d-move) var(--e-move)}
 .tabs .pill{flex:none;background:rgba(28,28,30,.9)}

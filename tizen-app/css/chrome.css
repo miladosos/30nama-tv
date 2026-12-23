@@ -15,8 +15,6 @@ html[dir=rtl] .bleed-mask{right:auto;left:0;transform:scaleX(-1)}
 html[dir=rtl] .scrim-x{transform:scaleX(-1)}
 #stage.details .scrim-x{background:linear-gradient(to right,rgba(0,0,0,.88) 0,rgba(0,0,0,.66) 40%,rgba(0,0,0,.3) 62%,rgba(0,0,0,0) 80%)}
 .scrim-b{position:absolute;left:0;top:0;width:1920px;height:1080px;background:linear-gradient(to top,#000 0%,rgba(0,0,0,.72) 20%,rgba(0,0,0,0) 50%)}
-/* Home: rows start at y 480, so the art fades out higher */
-#stage.home .scrim-b{background:linear-gradient(to top,#000 0%,#000 22%,rgba(0,0,0,.72) 46%,rgba(0,0,0,.12) 78%,rgba(0,0,0,0) 100%)}
 .stage-dim{position:absolute;left:0;top:0;width:1920px;height:1080px;background:#000;opacity:0;transition:opacity 300ms var(--e-fade)}
 .stage-neutral{position:absolute;left:0;top:0;width:1920px;height:1080px;background:linear-gradient(180deg,#1c1c1e 0%,#0a0a0a 55%,#000 100%);opacity:0;transition:opacity 300ms var(--e-fade)}
 #stage.neutral .stage-neutral{opacity:1}

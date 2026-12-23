@@ -173,7 +173,7 @@
   /* ---------------- router ---------------- */
   function setChrome(name) {
     rail.root.classList.toggle('gone', name === 'login');
-    N.stage.dim(0); N.stage.details(false); N.stage.home(false); N.stage.neutral(false); N.stage.offset(0);
+    N.stage.dim(0); N.stage.details(false); N.stage.neutral(false); N.stage.offset(0);
   }
   function build(entry) {
     var oldCur = current, old = rootEl;

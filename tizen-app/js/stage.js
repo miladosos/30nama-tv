@@ -56,7 +56,6 @@
   S.cancel = function () { clearTimeout(timer); };
   S.dim = function (level) { init(); dimEl.style.opacity = level; };
   S.details = function (on) { init(); stageEl.classList.toggle('details', !!on); };
-  S.home = function (on) { init(); stageEl.classList.toggle('home', !!on); };
   S.neutral = function (on) { init(); stageEl.classList.toggle('neutral', !!on); };
   // hero backdrop follows the home page scroll (clamped one screen up); 0 resets
   S.offset = function (ty) { init(); mvEl.style.transform = ty ? 'translateY(' + Math.max(ty, -1080) + 'px)' : ''; };
