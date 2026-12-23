@@ -16,6 +16,7 @@
   }
   function initials(n) { var p = String(n || '').split(/\s+/); return ((p[0] || '').charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : '')).toUpperCase(); }
   // k-face: 180 circle (portrait or initials) + centred name/role
+  sc.initials = initials;
   function faceCard(name, role, img) {
     var c = el('div', 'card f k-face'), art = el('div', 'art'), cap = el('div', 'cap');
     c.appendChild(el('i', 'lift')); art.appendChild(el('span', 'ini', initials(name)));
@@ -322,7 +323,7 @@
       /* cast: a row of its own (film), or a small one beside the episodes (series) */
       var cast = (post.cast || []).slice(0, 20).map(function (c, i) {
         var im = c.image && c.image.poster, src = im && ((im.webp && im.webp.medium) || (im.jpg && im.jpg.medium)), f = faceCard(c.name, c.as, src || '');
-        f.onclick = function () { N.go('archive', { actor: c.name }); }; f._i = i; ui.load(f); return f;
+        f.onclick = function () { N.go('search', { actor: { name: c.name, img: src || '' } }); }; f._i = i; ui.load(f); return f;
       });
       if (cast.length && !ser) { var castR = mkRow('cast', 'sec-cast', N.t('cast'), 180, 1.12); cast.forEach(function (c) { rowCard(castR, c); }); addRow(castR); }
       if (cast.length && ser) {

@@ -1,4 +1,5 @@
-/* Search screen: grid keyboard on the start side (letters in a block, function keys below), 4-column poster grid on the end side. */
+/* Search screen: grid keyboard on the start side (letters in a block, function keys below), 4-column poster grid on the end side.
+   Opened from an actor (params.actor {name, img}): their photo and name stand in the search field until something is typed or deleted. */
 (function () {
   var S = N.screens = N.screens || {}, el = N.el, ui = N.ui, sc = N.sc;
 
@@ -14,8 +15,10 @@
       .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[ \t]+/g, ' ').replace(/^\s+|\s+$/g, '');
   }
   S.search = function (root, params, restore) {
+    var act = restore ? restore.act : params && params.actor; // the actor in the field, instead of a query
     var dead = false, seq = 0, timer = null, swT = null, q = (restore && restore.q) || (params && params.q) || '', kbLang = N.store.get('kbLang', 'en'); // English keyboard first: titles are English
-    var keys = [], rows = [], cells = [], kMem = null, kX = 0, vMove = false, cLast = 0, wantIdx = restore && restore.idx >= 0 ? restore.idx : -1, langKey = null, micKey = null;
+    var keys = [], rows = [], cells = [], kMem = null, kX = 0, vMove = false, cLast = 0, wantIdx = restore ? restore.idx : act ? 0 : -1, // the card to focus once it is loaded
+       langKey = null, micKey = null;
     if (kbLang !== 'fa' && kbLang !== 'en') kbLang = N.lang;
     root.classList.add('search'); N.stage.neutral(true);
     var spage = el('div', 's-page'); root.appendChild(spage);
@@ -23,6 +26,7 @@
     var qi = el('div', 's-qi'); qi.appendChild(ui.icon('search')); pane.appendChild(qi);
     var field = el('div', 's-q'), qt = el('span', 'qt'), ph = el('span', 'ph-t', N.t('searchPh')), caret = el('i', 'caret');
     field.appendChild(qt); field.appendChild(caret); field.appendChild(ph); pane.appendChild(field);
+    var face = el('div', 's-face'); pane.appendChild(face);
     var kb = el('div', 'kb'); pane.appendChild(kb);
     var res = el('div', 's-res'), rh = el('div', 'rh'), rg = el('div', 'rgrid'); res.appendChild(rh); res.appendChild(rg); spage.appendChild(res);
     rg.reveal = function (e) { ui.vscroll(res, e._cell || e, 160); };
@@ -53,7 +57,7 @@
         kbLang === 'fa'
           ? [[N.t('space'), '', function () { type(' '); }, 2], [N.t('zwnj'), '', function () { type(ZWNJ); }, 2], ['⌫', 'bs mirror', del, 2]]
           : [[N.t('space'), '', function () { type(' '); }, 4], ['⌫', 'bs', del, 2]],
-        [[N.t('clearK'), '', function () { q = ''; changed(); }, 2], [kbLang === 'en' ? 'فا' : 'EN', 'lg', function () {
+        [[N.t('clearK'), '', function () { noAct(); q = ''; changed(); }, 2], [kbLang === 'en' ? 'فا' : 'EN', 'lg', function () {
           kbLang = kbLang === 'en' ? 'fa' : 'en'; N.store.set('kbLang', kbLang); layout(); N.nav.focus(langKey, true);
         }, 2], [ui.icon('mic'), 'mic', function () { hid.value = q; N.nav.focus(hid); }, 2]]
       ];
@@ -80,9 +84,17 @@
       if (cells.length) return cells[Math.min(cLast, cells.length - 1)].card;
       return true;
     };
-    function type(c) { if (q.length < 60) { q += c; changed(); } }
-    function del() { if (q) { q = q.slice(0, -1); changed(); } }
+    function noAct() { if (!act) return false; act = null; q = ''; wantIdx = -1; return true; }
+    function type(c) { noAct(); if (q.length < 60) { q += c; changed(); } }
+    function del() { if (noAct()) changed(); else if (q) { q = q.slice(0, -1); changed(); } }
     function paintQ() {
+      pane.classList.toggle('act', !!act); face.innerHTML = '';
+      if (act) {
+        face.appendChild(el('span', '', sc.initials(act.name)));
+        if (act.img) { var im = el('img'); im.alt = ''; im.onerror = function () { if (im.parentNode) face.removeChild(im); }; im.src = act.img; face.appendChild(im); }
+        ui.txt(qt, act.name); qt.classList.remove('latin'); field.classList.remove('long'); field.removeAttribute('dir'); ph.style.display = 'none';
+        return;
+      }
       var fa = N.FA.test(q), lat = !fa && /[A-Za-z]/.test(q);
       qt.textContent = q; ph.style.display = q ? 'none' : '';
       if (q) { qt.dir = fa ? 'rtl' : 'ltr'; field.dir = qt.dir; } else { qt.removeAttribute('dir'); field.removeAttribute('dir'); }
@@ -90,7 +102,7 @@
       field.classList.toggle('long', !!q && qt.offsetWidth > field.clientWidth - 20); // keep the end of a long query in view
     }
     function changed() { paintQ(); clearTimeout(timer); timer = setTimeout(run, 500); }
-    hid.oninput = function () { q = hid.value; changed(); };
+    hid.oninput = function () { noAct(); q = hid.value; changed(); };
     hid.onenter = function () { hid.blur(); N.nav.focus(micKey, true); clearTimeout(timer); run(); };
     // physical keyboard (desktop testing / USB keyboards); MediaPlayPause = backspace while a key is focused
     function onKeyDown(e) {
@@ -130,8 +142,16 @@
         m.page++; m.busy = false;
         var have = {}; cells.forEach(function (c) { have[c.card._post.id] = 1; });
         sc.extractPosts(r).forEach(function (p) { if (!have[p.id]) { have[p.id] = 1; addCell(p); } });
-        loadAround(cLast);
-      }).catch(function () { m.busy = false; });
+        loadAround(cLast); settle();
+      }).catch(function () { m.busy = false; if (!dead && more === m) settle(true); });
+    }
+    // focus the wanted card (Back, or an actor's first title), loading further pages until it is there
+    function settle(now) {
+      if (wantIdx < 0) return false;
+      if (!now && wantIdx >= cells.length && more && more.page < more.pages) { loadMore(); return true; }
+      var w = cells[Math.min(wantIdx, cells.length - 1)]; wantIdx = -1;
+      if (!w) return false;
+      sc.instant(root, function () { N.nav.focus(w.card); }); return true;
     }
     function show(posts, header, msg) {
       clearTimeout(swT); rg.classList.add('sw');
@@ -143,10 +163,7 @@
         posts.forEach(addCell); if (more) more.busy = false;
         for (var k = 0; k < Math.min(cells.length, 3 * COLS); k++) ui.load(cells[k].card);
         rg.classList.remove('sw');
-        if (wantIdx >= 0) {
-          var w = cells[Math.min(wantIdx, cells.length - 1)]; wantIdx = -1; // a card from a later page: the last loaded one
-          if (w) { sc.instant(root, function () { N.nav.focus(w.card); }); return; }
-        }
+        if (settle()) return;
         if (inGrid || !N.nav.cur) N.nav.focus(kMem || keys[0], true);
       }, 120);
     }
@@ -160,6 +177,17 @@
     }
     function run() {
       var qq = norm(q), my = ++seq, used = qq; more = null;
+      if (act) {
+        var name = act.name;
+        N.byActor(name, 1).then(function (r) {
+          if (dead || my !== seq) return;
+          var ps = sc.extractPosts(r);
+          if (!ps.length) { wantIdx = -1; popular(N.tf('actorNone', { q: '\u2068' + name + '\u2069' })); return; }
+          more = { q: name, actor: true, page: 1, pages: +r.pages || 1, my: my, busy: true };
+          show(ps, N.tf('titlesN', { n: N.fmt.num(+r.total || ps.length) }), '');
+        }).catch(function () { if (!dead && my === seq) { wantIdx = -1; popular(N.t('error')); } });
+        return;
+      }
       if (qq.length < 3) { popular(''); return; } // the API rejects queries shorter than 3 letters
       function done(ps, actor, pages, only) {
         more = { q: actor ? qq : used, actor: actor, page: 1, pages: +pages || 1, my: my, busy: true }; // released once its first page is on screen
@@ -186,11 +214,11 @@
     }
     layout(); paintQ();
     if (restore && keys[restore.k]) kMem = keys[restore.k];
-    if (q) run(); else popular('');
+    if (q || act) run(); else popular('');
     N.nav.focus(kMem || keys[0], true);
     return {
       destroy: function () { dead = true; clearTimeout(timer); clearTimeout(swT); document.removeEventListener('keydown', onKeyDown); },
-      focusState: function () { var k = keys.indexOf(kMem); for (var i = 0; i < cells.length; i++) if (cells[i].card === N.nav.cur) return { q: q, idx: i, k: k }; return { q: q, idx: -1, k: k }; }
+      focusState: function () { var k = keys.indexOf(kMem); for (var i = 0; i < cells.length; i++) if (cells[i].card === N.nav.cur) return { q: q, act: act, idx: i, k: k }; return { q: q, act: act, idx: -1, k: k }; }
     };
   };
 })();

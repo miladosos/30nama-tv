@@ -8,6 +8,12 @@
 .s-q.long{justify-content:flex-end}
 .s-q .qt{flex:none}
 .s-q .ph-t{font-size:31px;font-weight:500;color:var(--label-3);overflow:hidden;text-overflow:ellipsis}
+.s-face{display:none;position:absolute;top:56px;inset-inline-start:0;width:96px;height:96px;border-radius:50%;overflow:hidden;background:var(--fill-3);font-size:34px;line-height:96px;font-weight:700;text-align:center;color:var(--label-2)}
+.s-face img{position:absolute;left:0;top:0;width:96px;height:96px;object-fit:cover}
+.act .s-face{display:block}
+.act .s-qi,.act .caret{display:none}
+.act .s-q{inset-inline-start:116px;width:444px;font-size:38px}
+.act .s-q .qt{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .s-q .caret{flex:none;display:inline-block;width:3px;height:48px;margin:0 4px;background:#fff;animation:blink 1s steps(1) infinite}
 body.calm .s-q .caret{animation:none}
 @keyframes blink{50%{opacity:0}}

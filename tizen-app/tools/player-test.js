@@ -170,10 +170,14 @@ if (!groups.length) {
   await path('Up past the first goes to the season', 'UU', 'pill:Season 1'); await path('the next season opens', 'RD', 'epr:1');
   x = await ev(function () { return document.querySelectorAll('.epr').length; }); check('... with its own episodes', x === 1, x);
   await path('Up past the seasons returns to Play', 'UU', 'btn:Play'); await wait(500); x = await top(); check('... and the first screen', x === 900, x);
-  await ev(function () { N.nav.focus(document.querySelector('.sc-t .card')); }); await ok(); await p.waitForSelector('.gridpage .card'); await wait(300);
-  x = await ev(function () { return [document.querySelector('.ah .ht').textContent, document.querySelectorAll('.ggrid .card').length, document.querySelectorAll('.sorts .pill').length]; });
-  check('choosing an actor lists their titles', x.join() === 'Some Actor,24,0', x);
+  await ev(function () { N.nav.focus(document.querySelector('.sc-t .card')); }); await ok(); await p.waitForSelector('.screen.search .rgrid .card'); await wait(600);
+  x = await ev(function () { return [document.querySelector('.act .s-q .qt').textContent, document.querySelector('.s-face').textContent, document.querySelectorAll('.rgrid .card').length, document.querySelector('.rgrid').contains(N.nav.cur)]; });
+  check('choosing an actor: face and name in Search, first title focused', x.join() === 'Some Actor,SA,24,true', x);
+  await ev(function () { N.nav.focus(document.querySelectorAll('.rgrid .card')[20]); }); await wait(500); await ev(function () { N.nav.focus(document.querySelectorAll('.rgrid .card')[30]); }); await ok(); await p.waitForSelector('.d-btns .btn'); await ev(function () { N.onBack(); }); await wait(1300);
+  x = await ev(function () { return [].indexOf.call(document.querySelectorAll('.rgrid .card'), N.nav.cur) + '|' + document.querySelector('.act .s-q .qt').textContent; }); check('Back from a title on page 2 returns to it', x === '30|Some Actor', x);
   await ev(function () { N.onBack(); }); await wait(900); x = await cur(); check('Back returns to that actor', x === 'card:SA', x);
+  await ev(function () { N.nav.focus(document.querySelector('.sc-t .card')); }); await ok(); await p.waitForSelector('.screen.search .rgrid .card'); await wait(600);
+  await p.keyboard.press('z'); x = await ev(function () { return document.querySelectorAll('.act').length + document.querySelector('.s-q .qt').textContent; }); check('typing replaces the actor with a new search', x === '0z', x);
   async function find(q) { await ev(function (q) { N.go('search', { q: q }, { reset: true }); }, q); await wait(1300); return ev(function () { return document.querySelector('.rh').textContent.replace(/[\u2068\u2069]/g, '') + '|' + document.querySelectorAll('.rgrid .card').length; }); }
   x = await find('Some Actor'); check('typing an actor in Search finds their titles', x === 'Titles with Some Actor|24', x);
   await ev(function () { N.nav.focus(document.querySelectorAll('.rgrid .card')[20]); }); await wait(500); x = await ev(function () { return document.querySelectorAll('.rgrid .card').length; }); check('... page by page', x === 48, x);
