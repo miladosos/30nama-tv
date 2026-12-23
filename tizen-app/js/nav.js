@@ -88,14 +88,18 @@
   function isInput() { var a = document.activeElement; return a && a.tagName === 'INPUT'; }
 
   // key-repeat detection: halves move durations and defers heavy swaps (stage / billboard)
-  var lastKey = 0, fastT = null, fast = false;
+  var lastKey = 0, fastT = null, fast = false, downKey = 0, held = false;
   nav.settleFns = [];
   nav.isFast = function () { return fast; };
+  // this arrow press is a repeat of a key that is still down (quick separate presses are not)
+  nav.isHeld = function () { return held; };
+  document.addEventListener('keyup', function () { downKey = 0; });
   nav.onSettle = function (fn) { nav.settleFns.push(fn); };
   nav.offSettle = function (fn) { var i = nav.settleFns.indexOf(fn); if (i >= 0) nav.settleFns.splice(i, 1); };
   function trackRepeat(e) {
     var k = e.keyCode; if (k < 37 || k > 40) return;
     var now = Date.now();
+    held = !!e.repeat || (downKey === k && now - lastKey < 1000); downKey = k; // 1 s: a lost keyup must not count as holding for ever
     if (e.repeat || now - lastKey < 160) { if (!fast) { fast = true; document.body.classList.add('fast'); } }
     lastKey = now; clearTimeout(fastT);
     fastT = setTimeout(function () {

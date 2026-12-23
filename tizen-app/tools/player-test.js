@@ -164,6 +164,9 @@ if (!groups.length) {
   await path('Down opens the episodes', 'D', 'epr:1'); await wait(500); x = await ev(function () { return Math.round(document.querySelector('.sec-eps').getBoundingClientRect().top); }); check('... in full view', x === 0, x); await path('Down moves along the list', 'D', 'epr:2');
   await path('Down stays on the last episode', 'D', 'epr:2'); await path('Left goes to the cast beside the list', 'L', 'card:SA'); await path('Right returns to that episode', 'R', 'epr:2');
   await wait(300); await path('Right on an episode jumps to the seasons', 'R', 'pill:Season 1'); await path('... and Down returns to that episode', 'D', 'epr:2');
+  await path('Right, Left: seasons and back to that episode', 'RL', 'epr:2'); await path('... again, after choosing a season', 'RRLLRL', 'epr:2');
+  await p.keyboard.press('ArrowRight'); await p.keyboard.press('ArrowLeft'); await p.keyboard.press('ArrowRight'); x = await cur(); check('... also with quick presses', x === 'pill:Season 1', x); await wait(300);
+  await path('Down returns there', 'D', 'epr:2'); await hold('ArrowRight', 500); x = await cur(); check('holding the key at once goes to the seasons and along them', x === 'pill:Season 2', x); await path('back on the first season', 'LL', 'epr:2');
   await path('Up past the first goes to the season', 'UU', 'pill:Season 1'); await path('the next season opens', 'RD', 'epr:1');
   x = await ev(function () { return document.querySelectorAll('.epr').length; }); check('... with its own episodes', x === 1, x);
   await path('Up past the seasons returns to Play', 'UU', 'btn:Play'); await wait(500); x = await top(); check('... and the first screen', x === 900, x);

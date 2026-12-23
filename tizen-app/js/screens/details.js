@@ -300,7 +300,8 @@
       function epNav(dir, cur) {
         var h = (dir === 'left' || dir === 'right') ? ui.step(dir) : 0, i = tabs.indexOf(cur), cols, last;
         if (i >= 0) {
-          if (h) return i + h < 0 ? toSide() : tabs[i + h] || true;
+          if (h && i + h < 0) { flush(); return curEp(); } // back to the episode, the way it came
+          if (h) return tabs[i + h] || true;
           if (dir === 'down') { flush(); return curEp(); }
           return playB;
         }
@@ -309,7 +310,7 @@
         if (h) {
           if (i % cols + h < 0) return toSide();
           if (i % cols + h < cols && eps[i + h]) return eps[i + h];
-          return tabs.length > 1 && !N.nav.isFast() ? tabs[curG] : true; // past the end edge: the seasons, from any episode (not while the key is held)
+          return tabs.length > 1 && !N.nav.isHeld() ? tabs[curG] : true; // past the end edge: the seasons, from any episode (not while the key is held)
         }
         if (dir === 'up') return eps[i - cols] || tabs[curG];
         if (eps[i + cols]) return eps[i + cols];
