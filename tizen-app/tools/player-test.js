@@ -163,6 +163,7 @@ if (!groups.length) {
   await wait(600); x = await top(); check('a series opens on its cover and description', x === 900, x);
   await path('Down opens the episodes', 'D', 'epr:1'); await wait(500); x = await ev(function () { return Math.round(document.querySelector('.sec-eps').getBoundingClientRect().top); }); check('... in full view', x === 0, x); await path('Down moves along the list', 'D', 'epr:2');
   await path('Down stays on the last episode', 'D', 'epr:2'); await path('Left goes to the cast beside the list', 'L', 'card:SA'); await path('Right returns to that episode', 'R', 'epr:2');
+  await wait(300); await path('Right on an episode jumps to the seasons', 'R', 'pill:Season 1'); await path('... and Down returns to that episode', 'D', 'epr:2');
   await path('Up past the first goes to the season', 'UU', 'pill:Season 1'); await path('the next season opens', 'RD', 'epr:1');
   x = await ev(function () { return document.querySelectorAll('.epr').length; }); check('... with its own episodes', x === 1, x);
   await path('Up past the seasons returns to Play', 'UU', 'btn:Play'); await wait(500); x = await top(); check('... and the first screen', x === 900, x);

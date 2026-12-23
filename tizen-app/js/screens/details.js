@@ -306,7 +306,11 @@
         }
         i = eps.indexOf(cur); if (i < 0) return false;
         cols = groups[curG].grid ? GRID_COLS : 1; last = eps.length - 1;
-        if (h) { if (i % cols + h < 0) return toSide(); return (i % cols + h < cols && eps[i + h]) || true; }
+        if (h) {
+          if (i % cols + h < 0) return toSide();
+          if (i % cols + h < cols && eps[i + h]) return eps[i + h];
+          return tabs.length > 1 && !N.nav.isFast() ? tabs[curG] : true; // past the end edge: the seasons, from any episode (not while the key is held)
+        }
         if (dir === 'up') return eps[i - cols] || tabs[curG];
         if (eps[i + cols]) return eps[i + cols];
         if (Math.floor(i / cols) < Math.floor(last / cols)) return eps[last]; // shorter last line
